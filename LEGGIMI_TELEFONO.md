@@ -8,17 +8,28 @@ Serve per **preparare** una scheda in sala o fuori; la scheda si **finisce e si 
 1. **Catalogo sul telefono** (la prima volta e quando cambia il catalogo)
    - PC: CarinaFitCards › Impostazioni › Telefono › «Esporta il catalogo per il telefono».
      Il file `catalogo-per-telefono.cfc.json` finisce in `Il mio Drive\CarinaFitCards-telefono`.
-   - Telefono: menu ☰ › «Aggiorna catalogo» › scegli il file da Drive.
-2. **Scheda sul telefono**: «+ Nuova scheda», poi «+ Esercizio» (catalogo con ricerca tollerante) e «+ Altro»
-   (esercizio nuovo, sezione, gruppo numerato, riga libera, riga vuota). Tocca una riga per dosaggio, note, spostamenti.
-   Cliente: solo il codice (C012) o un riferimento senza cognome.
-3. **Salva su Drive**: si apre la condivisione di Android: scegli **Drive** e la cartella **CarinaFitCards-telefono**.
-   Il file è `scheda_<titolo>_<data>.cfc.txt` (contenuto JSON; .txt perché Chrome per Android non condivide file .json).
-4. **PC**: Scheda › «+ Nuova scheda da…» › «Dal telefono (Google Drive)» › scegli la scheda.
-   - Si apre nella Scheda, pronta da completare e stampare.
-   - Gli esercizi nuovi vanno in Proposte IA (con «Dal telefono»), da approvare prima che entrino nel catalogo.
-   - Il file importato passa nella sottocartella `importate`.
+     Contiene esercizi, icone, protocolli, colori degli elastici e i codici dei clienti attivi (mai nomi o contatti).
+   - Facoltativo: «Includi l'ultima scheda di ogni cliente attivo» (spento di base). Passano da Drive gli esercizi con il solo codice,
+     senza indicazioni iniziali e note finali; nome e cognome del cliente, email e telefoni vengono tolti dai testi.
+   - Telefono: menu ☰ › «Aggiorna catalogo» › scegli il file da Drive. Dopo 30 giorni l'app ricorda di aggiornarlo.
+2. **Scheda sul telefono**: «+ Nuova scheda» (vuota, da un modello, da un protocollo, dall'ultima scheda di un cliente).
+   - «+ Esercizio»: catalogo con icone, filtri, Recenti e Preferiti (☆). Un tocco sul nome aggiunge, uno sull'icona mostra i dettagli.
+   - «Altro»: esercizio nuovo, sezione, gruppo numerato, riga libera, riga vuota.
+   - Tocca una riga per dosaggio rapido, colore dell'elastico e note; ‹ › passano alla riga vicina; «+ Dopo» inserisce in quel punto.
+   - Trascina ⠿ per spostare; scorri la riga a sinistra per toglierla; «Seleziona» per dare lo stesso dosaggio a più esercizi.
+   - Cliente: il codice o un riferimento senza cognome. L'etichetta che dai a un codice (✎) resta solo sul telefono.
+   - «Salva come modello»: la scheda, senza cliente, si ritrova in Modelli.
+3. **Nota veloce**: appunti scritti o dettati (microfono della tastiera). Sul PC diventano una scheda con «Importa bozza».
+4. **Invia**: si apre la condivisione di Android: scegli **Drive** e la cartella **CarinaFitCards-telefono**.
+   I file sono `scheda_….cfc.txt` e `nota_veloce_….cfc.txt` (contenuto JSON; .txt perché Chrome per Android non condivide file .json).
+   L'app non può sapere se il file è stato davvero salvato: se non lo è, «Non l'ho salvata» o «Segna come non inviata».
+5. **PC**: Scheda › «+ Nuova scheda da…» › «Dal telefono (Google Drive)».
+   - La scheda si apre pronta da completare e stampare. Se era già stata importata e salvata, si sceglie tra aggiornarla e crearne una nuova.
+   - Gli esercizi nuovi vanno in Proposte IA, da approvare prima che entrino nel catalogo.
+   - La nota chiede il cliente (per oscurarne il nome) e passa all'IA; si archivia solo quando l'analisi parte.
+   - I file importati, con gli invii precedenti della stessa scheda, passano nella sottocartella `importate`.
    - Senza Google Drive per desktop: scarica il file da drive.google.com e usa «Scegli un file…».
+6. **Copia di sicurezza**: menu ☰ › «Copia di sicurezza» salva schede e note in un file; «Ripristina una copia» le rimette (le etichette dei clienti non sono nella copia).
 
 La cartella `CarinaFitCards-telefono` il programma la trova da solo in Google Drive per desktop
 (`<disco>:\Il mio Drive` o `My Drive`) e la crea se manca. Si può indicare a mano in Impostazioni › Telefono.
@@ -43,16 +54,19 @@ Apri l'indirizzo in **Chrome** › menu ⋮ › «Installa app» (o «Aggiungi a
 Da quel momento si apre dall'icona, anche senza rete.
 
 ### Aggiornare l'app
-Sostituisci i file cambiati nel repository e aumenta `VERSIONE` in `sw.js` (es. `cfc-tel-1.0.1`):
-il telefono prende la versione nuova alla prima apertura con la rete. Le schede salvate sul telefono restano.
+Sostituisci i file cambiati nel repository («Add file › Upload files») e aumenta sempre `VERSIONE` in `sw.js` (es. `cfc-tel-1.2.1`)
+e `VERSIONE_APP` in `app.js`: alla prima apertura con la rete l'app scarica la versione nuova e propone «Aggiorna».
+Le schede salvate sul telefono restano. Dalla 1.0 alla 1.2 cambiano `index.html`, `app.js`, `style.css` e `sw.js`.
+Prima aggiorna il PC (0.9.2 o successiva), poi il telefono: versioni più vecchie del PC non vedono le note veloci.
 
 ## Prova sul PC
 Con CarinaFitCards aperto: `http://127.0.0.1:8765/m/` in Edge (F12 › modalità dispositivo per vederla come su un telefono).
 Qui l'installazione e il funzionamento senza rete non si attivano (servono https).
 
 ## Note tecniche
-- Dati sul telefono: `localStorage` del sito (chiave `cfc_tel_v1`). Cancellando i dati di Chrome per quel sito si perdono
+- Dati sul telefono: schede, note, preferiti ed etichette in `localStorage` (chiave `cfc_tel_v1`), catalogo e icone in IndexedDB (`cfc_tel`). Cancellando i dati di Chrome per quel sito si perdono
   le schede non ancora salvate su Drive.
-- Formato del file di scambio: `{"formato": "carinafitcards-scheda", "versione_formato": 1, "scheda": {titolo, cliente, rif_cliente,
+- Formato del file di scambio: `{"formato": "carinafitcards-scheda", "versione_formato": 1, "scheda": {id_telefono, titolo, cliente, rif_cliente,
   versione, note_iniziali, note_generali, voci: [...]}}`; voci come nella Scheda del PC (`tipo`: esercizio, sezione, gruppo,
-  testo, vuota). Lato PC: `server.py` › sezione «telefono», test in `test_server.py` › `test_telefono`.
+  testo, vuota). Lato PC: `server.py` › sezione «telefono», test in `test_server.py` › `test_telefono` e `test_telefono_092`.
+- Nota: `{"formato": "carinafitcards-nota", "nota": {id_telefono, titolo, cliente, rif_cliente, testo}}`. `id_telefono` è lo stesso a ogni invio.
