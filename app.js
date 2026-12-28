@@ -3,8 +3,9 @@
    e la invia su Google Drive come file di scambio; sul PC: «+ Nuova scheda da… › Dal telefono».
    Schede, note e preferenze stanno in localStorage, il catalogo con le icone in IndexedDB.
    Nei file inviati niente nomi di clienti: solo il codice (C012) o un riferimento. Le etichette dei clienti
-   («C012 = Maria») restano sul telefono e non finiscono mai in nessun file. */
-const VERSIONE_APP = "1.2.0";
+   («C012 = Maria») restano sul telefono e non finiscono mai in nessun file.
+   Dalla 2.0, se il telefono è collegato al PC, dati e modifiche passano da soli: nuvola.js (collegamento) e schermate.js. */
+const VERSIONE_APP = "2.0.0";
 const FORMATO_SCHEDA = "carinafitcards-scheda", FORMATO_CATALOGO = "carinafitcards-catalogo", FORMATO_NOTA = "carinafitcards-nota", FORMATO_COPIA = "carinafitcards-copia";
 const VERSIONE_FORMATO = 1, CHIAVE = "cfc_tel_v1", CARTELLA = "CarinaFitCards-telefono", GIORNI_CATALOGO = 30;
 const VERSIONI = [["", "Come da cliente"], ["illustrata", "Illustrata"], ["testuale", "Solo testo"], ["tabellare", "Tabella"]];
@@ -94,7 +95,8 @@ const T = {
   vai(h) { if (location.hash !== h) location.hash = h; else this.mostra(); },
   mostra() {
     const r = this.rotta(), s = r.vista === "s" ? this.scheda(r.id) : null, n = r.vista === "n" ? this.nota(r.id) : null;
-    $("indietro").hidden = r.vista === "home";
+    $("indietro").hidden = r.vista === "home" || (N.attivo && ["bozze", "cat", "altro"].includes(r.vista));
+    this.nav("");
     const chiave = [r.vista, r.id, r.sotto].join("/");
     if (this._vista !== chiave) {
       if (!s || this._scheda !== s.id) { this.sel = -1; this.ins = null; }
@@ -105,6 +107,8 @@ const T = {
     if (s && r.sotto === "anteprima") return this.vistaAnteprima(s);
     if (s) return this.vistaScheda(s);
     if (n) return this.vistaNota(n);
+    if (r.vista === "collega") return this.vistaCollega(r);
+    if (N.attivo && this.vistaNuvola(r)) return;
     if (r.vista !== "home") { history.replaceState(null, "", "#"); $("indietro").hidden = true; this._vista = "home//"; }
     this.vistaHome();
   },
@@ -161,13 +165,16 @@ const T = {
     if (x.esportata < x.modificata) return '<span class="badge">modificata dopo l\'invio</span>';
     return x.modo === "scaricata" ? '<span class="badge nuovo">scaricata: da caricare su Drive</span>' : '<span class="badge ok">inviata</span>';
   },
-  nomeCliente(c) { return c ? c + (this.d.etichette[c] ? " · " + this.d.etichette[c] : "") : ""; },
+  nomeCliente(c) {
+    if (N.pronto && c) { const k = N.cliente(c); return k ? N.nomeDi(k) || k.codice : c; }
+    return c ? c + (this.d.etichette[c] ? " · " + this.d.etichette[c] : "") : "";
+  },
   vistaHome() {
-    $("titoloPagina").innerHTML = "<b>Carina</b>FitCards";
+    if (N.attivo) this.titolo("Bozze"); else $("titoloPagina").innerHTML = "<b>Carina</b>FitCards";
     const C = this.cat, perData = (a, b) => (b.modificata || "").localeCompare(a.modificata || "");
     const schede = this.d.schede.filter(s => !s.modello).sort(perData), modelli = this.d.schede.filter(s => s.modello).sort((a, b) => a.titolo.localeCompare(b.titolo, "it")), note = [...this.d.note].sort(perData);
     const vecchio = C && giorniDa(C.creato_il) > GIORNI_CATALOGO;
-    const avviso = !C
+    const avviso = N.attivo ? this.rigaStato() : !C
       ? '<div class="nota"><b>Manca il catalogo degli esercizi.</b><br>Sul PC: Impostazioni › Telefono › «Esporta il catalogo per il telefono». Poi qui tocca «Carica il catalogo» e scegli il file da Drive (cartella ' + CARTELLA + ').<div class="riga-btn"><button class="btn pri" data-az="catalogo">Carica il catalogo</button></div></div>'
       : !C.icone ? '<div class="nota">Il catalogo sul telefono non ha ancora le icone: esportalo di nuovo dal PC e aggiornalo qui.<div class="riga-btn"><button class="btn" data-az="catalogo">Aggiorna catalogo</button></div></div>'
       : vecchio ? '<div class="nota">Il catalogo è di ' + giorniDa(C.creato_il) + ' giorni fa. Se sul PC ci sono esercizi nuovi, aggiornalo.<div class="riga-btn"><button class="btn" data-az="catalogo">Aggiorna catalogo</button></div></div>' : "";
@@ -175,10 +182,10 @@ const T = {
       const es = s.voci.filter(v => v.tipo === "esercizio"), nuovi = es.filter(v => !v.codice).length;
       return '<button class="scheda-el" data-apri="#s/' + esc(s.id) + '"><b>' + esc(s.titolo || "Senza titolo") + '</b><span>' +
         esc([this.nomeCliente(s.cliente), quanti(es.length, "esercizio", "esercizi"), dataIt(s.modificata)].filter(Boolean).join(" · ")) + '</span>' +
-        '<span class="badges">' + (nuovi ? '<span class="badge nuovo">' + quanti(nuovi, "nuovo", "nuovi") + '</span>' : '') + (s.modello ? "" : this.stato(s)) + '</span></button>';
+        '<span class="badges">' + (nuovi ? '<span class="badge nuovo">' + quanti(nuovi, "nuovo", "nuovi") + '</span>' : '') + (s.modello ? "" : s.rif || s.prot ? '<span class="badge">modifica da salvare</span>' : this.stato(s)) + '</span></button>';
     };
     const corpo = {
-      schede: () => schede.length ? schede.map(rigaScheda).join("") : '<p class="vuoto">Nessuna scheda sul telefono.<br>Tocca «+ Nuova scheda» per iniziare.</p>',
+      schede: () => schede.length ? schede.map(rigaScheda).join("") : '<p class="vuoto">' + (N.attivo ? 'Nessuna bozza.<br>Qui restano le schede che stai preparando, finché non le salvi.' : 'Nessuna scheda sul telefono.<br>Tocca «+ Nuova scheda» per iniziare.') + '</p>',
       note: () => note.length ? note.map(n => '<button class="scheda-el" data-apri="#n/' + esc(n.id) + '"><b>' + esc(this.titoloNota(n)) + '</b><span>' + esc([this.nomeCliente(n.cliente), dataIt(n.modificata)].filter(Boolean).join(" · ")) + '</span><span class="badges">' + this.stato(n) + '</span></button>').join("")
         : '<p class="vuoto">Nessuna nota.<br>Una nota veloce raccoglie gli appunti della lezione, scritti o dettati. Sul PC diventa una scheda.</p>',
       modelli: () => modelli.length ? modelli.map(rigaScheda).join("") : '<p class="vuoto">Nessun modello.<br>Apri una scheda e tocca «Salva come modello»: la ritrovi qui e in «+ Nuova scheda».</p>',
@@ -246,6 +253,7 @@ const T = {
 
   /* ---------- cliente: codice, con un'etichetta che resta solo sul telefono ---------- */
   async scegliCliente(attuale, soloUltime) {
+    if (N.pronto) return this.scegliClienteNuvola(attuale, soloUltime);
     const C = ((this.cat && this.cat.clienti) || []).filter(c => !soloUltime || c.ultima), E = this.d.etichette;
     const ord = [...C].sort((a, b) => (E[b.codice] ? 1 : 0) - (E[a.codice] ? 1 : 0) || (E[a.codice] || "").localeCompare(E[b.codice] || "", "it") || a.codice.localeCompare(b.codice));
     let q = "";
@@ -294,7 +302,7 @@ const T = {
     this.titolo("Nota veloce");
     $("main").innerHTML = '<div class="card colonna"><button class="campo" id="nCli"><small>Cliente</small><span>' + esc(this.nomeCliente(n.cliente) || "Scegli…") + '</span></button>' +
       '<textarea class="inp nota-txt" id="nTxt" placeholder="Es.&#10;squat alla sedia 3x12 rec 60&#10;ponte glutei 3x15&#10;stretching finale">' + esc(n.testo) + '</textarea>' +
-      '<p class="muted small m0">Per dettare usa il microfono della tastiera. Non scrivere nome e cognome: il file passa da Google Drive. Sul PC la nota diventa una scheda con l\'IA, senza cambiare esercizi e dosaggi.</p></div>' +
+      '<p class="muted small m0">Per dettare usa il microfono della tastiera. Non scrivere nome e cognome. ' + (N.pronto ? 'L\'IA del PC la trasforma in una scheda, senza cambiare esercizi e dosaggi: la ritrovi qui nelle Bozze.' : 'Il file passa da Google Drive. Sul PC la nota diventa una scheda con l\'IA, senza cambiare esercizi e dosaggi.') + '</p></div>' +
       '<div class="riga-btn">' + (n.esportata ? '<button class="btn" id="nNon">Segna come non inviata</button>' : '') + '<button class="btn danger" id="nDel">Elimina nota</button></div>';
     $("main").onchange = null;
     $("main").oninput = e => { if (e.target.id === "nTxt") { n.testo = e.target.value; this.toccata(n); } };
@@ -303,13 +311,39 @@ const T = {
       if (e.target.id === "nNon") { n.esportata = ""; this.salva(); this.vistaNota(n); }
       if (e.target.id === "nDel" && (!n.testo.trim() || await this.conferma("Eliminare la nota?", "Viene tolta dal telefono. Se l'hai inviata, il file su Drive resta.", "Elimina"))) { this.d.note = this.d.note.filter(x => x !== n); this.salvaOra(); this.esci(); }
     };
-    this.barra('<button class="btn pri largo" id="nInvia">Invia al PC</button>').onclick = e => { if (e.target.id === "nInvia") this.inviaNota(n); };
+    this.barra('<button class="btn pri largo" id="nInvia">' + (N.pronto ? "Trasforma in scheda" : "Invia al PC") + '</button>').onclick = e => { if (e.target.id === "nInvia") N.pronto ? this.notaInScheda(n) : this.inviaNota(n); };
   },
-  esci() { history.replaceState(null, "", "#"); this.mostra(); },
+  esci(h) { history.replaceState(null, "", h || (N.attivo ? "#bozze" : "#")); this.mostra(); },
 
   /* ---------- scheda ---------- */
   esEsercizio(v) { return v.tipo === "esercizio"; },
-  dopoGruppo(s, i) { const p = s.voci[i - 1]; return !!p && (p.tipo === "gruppo" || (this.esEsercizio(p) && !!p.sottovoce && this.dopoGruppo(s, i - 1))); },
+  // nei gruppi possono stare esercizi e (schede PHA) blocchi di cardio
+  inGruppo(v) { return v.tipo === "esercizio" || v.tipo === "cardio"; },
+  dopoGruppo(s, i) { const p = s.voci[i - 1]; return !!p && (p.tipo === "gruppo" || (this.inGruppo(p) && !!p.sottovoce && this.dopoGruppo(s, i - 1))); },
+  /* PHA: lettere A, B1, B2… nei giorni con «pha» (stesse regole del PC: app\stampa.py) */
+  FORMATI_PHA: [["triset", "Triset", "TRISET"], ["superset", "Superset", "SUPER SET"], ["giantset", "Giant set", "GIANT SET"], ["circuito", "Circuito", "CIRCUITO"]],
+  lettera(n) { let s = ""; n++; while (n) { const r = (n - 1) % 26; s = String.fromCharCode(65 + r) + s; n = Math.floor((n - 1) / 26); } return s; },
+  etichettePha(s) {
+    const et = {}; let inPha = false, n = 0, grp = null, k = 0;
+    s.voci.forEach((v, i) => {
+      if (v.tipo === "sezione") { inPha = !!v.pha; n = 0; grp = null; return; }
+      if (!inPha) return;
+      if (v.tipo === "gruppo") {   // un blocco vuoto non prende la lettera (come nella stampa del PC)
+        const p = s.voci[i + 1], pieno = p && this.inGruppo(p) && p.sottovoce;
+        grp = pieno ? this.lettera(n++) : null; k = 0; if (pieno) et[i] = grp; return;
+      }
+      if (this.inGruppo(v) && v.sottovoce && grp && this.dopoGruppo(s, i)) { et[i] = grp + (++k); return; }
+      grp = null;
+      if (this.inGruppo(v)) et[i] = this.lettera(n++);
+    });
+    return et;
+  },
+  inPha(s, i) { for (let j = i; j >= 0; j--) if (s.voci[j].tipo === "sezione") return !!s.voci[j].pha; return false; },
+  testoCardio(v) { const d = (v.durata || "").trim(); return [/^\d+$/.test(d) ? d + "'" : d, (v.attivita || "CARDIO").trim().toUpperCase(), (v.note || "").trim()].filter(Boolean).join(" "); },
+  descrPha(p) {
+    const f = (this.FORMATI_PHA.find(x => x[0] === (p.formato || "triset")) || this.FORMATI_PHA[0])[1];
+    return "Giorno PHA · " + f + (p.round ? " · " + p.round + (p.formato === "circuito" ? " giri" : " round") : "") + (p.pausa ? " · pausa " + p.pausa : "");
+  },
   // dopo uno spostamento: fuori da un gruppo un esercizio non è più numerato
   sistema(s) { s.voci.forEach((v, i) => { if (v.sottovoce && !this.dopoGruppo(s, i)) v.sottovoce = false; }); },
   dosaggio(v) {
@@ -320,15 +354,19 @@ const T = {
   },
   elastico(v) { return v.colore_elastico ? "elastico " + v.colore_elastico : ""; },
   numero(s, i) {
-    const v = s.voci[i];
+    const v = s.voci[i], et = this.etichettePha(s)[i];
+    if (et) return et + ".";
     if (v.sottovoce && this.dopoGruppo(s, i)) { let k = 1; for (let j = i - 1; s.voci[j].tipo !== "gruppo"; j--) k++; return k + "."; }
     return String(s.voci.slice(0, i + 1).filter(x => this.esEsercizio(x) && !x.sottovoce).length);
   },
   rigaVoce(s, v, i) {
-    const es = this.esEsercizio(v), sotto = es && v.sottovoce && this.dopoGruppo(s, i), scelta = this.multi && this.multi.has(v);
+    const es = this.esEsercizio(v), sotto = this.inGruppo(v) && v.sottovoce && this.dopoGruppo(s, i), scelta = this.multi && this.multi.has(v);
     let dentro;
-    if (v.tipo === "sezione") dentro = '<span class="t"><b>' + esc(v.titolo || "(sezione senza titolo)") + '</b></span>';
-    else if (v.tipo === "gruppo") dentro = '<span class="t"><b>' + esc(v.titolo || "(gruppo senza titolo)") + '</b><span>gruppo numerato</span></span>';
+    const et = this.etichettePha(s)[i];
+    if (v.tipo === "sezione") dentro = '<span class="t"><b>' + esc(v.titolo || "(sezione senza titolo)") + '</b>' + (v.pha ? '<span>' + esc(this.descrPha(v.pha)) + '</span>' : '') + '</span>';
+    else if (v.tipo === "gruppo") dentro = this.inPha(s, i) ? '<span class="n">' + esc(et || "–") + '</span><span class="t"><b>' + esc(v.titolo || (et ? "Blocco " + et : "Blocco vuoto")) + '</b><span>blocco PHA' + (et ? '' : ': aggiungi gli esercizi subito dopo') + '</span></span>'
+      : '<span class="t"><b>' + esc(v.titolo || "(gruppo senza titolo)") + '</b><span>gruppo numerato</span></span>';
+    else if (v.tipo === "cardio") dentro = '<span class="n">' + esc(et ? et + "." : sotto ? this.numero(s, i) : "♥") + '</span><span class="t"><b>' + esc(this.testoCardio(v)) + '</b><span>cardio</span></span>';
     else if (v.tipo === "testo") dentro = '<span class="t">– ' + esc(v.testo || "(riga libera vuota)") + '</span>';
     else if (v.tipo === "vuota") dentro = '<span class="t muted small">riga vuota</span>';
     else dentro = '<span class="n">' + this.numero(s, i) + '</span>' + this.icona(this.esercizio(v.codice)) + '<span class="t"><b>' + esc(v.nome || "(senza nome)") + (v.codice ? '' : ' <span class="badge nuovo">nuovo</span>') + '</b><span>' +
@@ -345,22 +383,24 @@ const T = {
     this.titolo(s.titolo || "Scheda");
     const ver = VERSIONI.find(x => x[0] === (s.versione || ""))[1];
     $("main").innerHTML =
-      '<details class="card dati" id="sDati"' + (ap ? " open" : "") + '><summary><b>' + esc(s.titolo || "Senza titolo") + '</b><span>' + esc([s.modello ? "modello" : this.nomeCliente(s.cliente) || "nessun cliente", ver].join(" · ")) + '</span></summary><div class="colonna">' +
-        '<label class="fl">Titolo<input class="inp" id="sTit" value="' + esc(s.titolo) + '"></label>' +
-        '<div class="griglia2">' + (s.modello ? '' : '<button class="campo" id="sCli"><small>Cliente</small><span>' + esc(this.nomeCliente(s.cliente) || "Scegli…") + '</span></button>') +
+      '<details class="card dati" id="sDati"' + (ap ? " open" : "") + '><summary><b>' + esc(s.titolo || "Senza titolo") + '</b><span>' + esc(s.prot ? "fase del protocollo" : [s.modello ? "modello" : this.nomeCliente(s.cliente) || "nessun cliente", ver].join(" · ")) + '</span></summary><div class="colonna">' +
+        '<label class="fl">' + (s.prot ? "Nome della fase" : "Titolo") + '<input class="inp" id="sTit" value="' + esc(s.titolo) + '"></label>' +
+        (s.prot ? '' : '<div class="griglia2">' + (s.modello || s.rif ? '' : '<button class="campo" id="sCli"><small>Cliente</small><span>' + esc(this.nomeCliente(s.cliente) || "Scegli…") + '</span></button>') +
         '<label class="fl">Formato<select class="inp" id="sVer">' + VERSIONI.map(([v, l]) => '<option value="' + v + '"' + (v === (s.versione || "") ? " selected" : "") + '>' + l + '</option>').join("") + '</select></label></div>' +
         '<label class="fl">Indicazioni iniziali<textarea class="inp" id="sNi" rows="2" placeholder="es. Riscaldamento 10 minuti di cyclette">' + esc(s.note_iniziali) + '</textarea></label>' +
-        '<p class="muted small m0">Niente nome e cognome in titolo e note: il file passa da Google Drive.</p></div></details>' +
+        (s.base && s.base.note_sul_pc ? '<p class="muted small m0">Questa scheda ha anche note che restano solo sul PC. Se scrivi qui, le sostituisci.</p>' : '') +
+        (N.pronto ? '' : '<p class="muted small m0">Niente nome e cognome in titolo e note: il file passa da Google Drive.</p>')) + '</div></details>' +
+      ((s.dubbi || []).length ? '<div class="nota"><b>Da controllare</b><br>' + s.dubbi.map(esc).join("<br>") + '</div>' : '') +
       (n ? '<div class="testa"><span class="muted small">' + quanti(n, "esercizio", "esercizi") + '</span><span class="sp"></span>' + (this.multi ? '<button class="btn link" id="mTutti">Tutti</button>' : '<button class="btn link" id="mSel">Seleziona</button><button class="btn link" id="sAnt">Anteprima</button>') + '</div>' : '') +
       '<div class="voci" id="voci">' + (s.voci.length ? s.voci.map((v, i) => this.rigaVoce(s, v, i)).join("") : '<p class="vuoto">Scheda vuota: tocca «+ Esercizio» per scegliere dal catalogo, o «Altro» per sezioni, gruppi, righe ed esercizi nuovi.</p>') + '</div>' +
-      (this.multi ? '' : '<div class="card colonna"><label class="fl">Note finali<textarea class="inp" id="sNg" rows="2" placeholder="es. Stretching finale, bere acqua…">' + esc(s.note_generali) + '</textarea></label>' +
+      (this.multi ? '' : '<div class="card colonna">' + (s.prot ? '' : '<label class="fl">Note finali<textarea class="inp" id="sNg" rows="2" placeholder="es. Stretching finale, bere acqua…">' + esc(s.note_generali) + '</textarea></label>') +
         '<p class="muted small m0">Creata ' + esc(dataIt(s.creata)) + (s.esportata && !s.modello ? ' · ' + (s.modo === "scaricata" ? "scaricata" : "inviata") + ' ' + esc(dataIt(s.esportata)) : '') + '</p>' +
-        '<div class="riga-btn"><button class="btn" id="sDup">Duplica</button>' + (s.modello ? '' : '<button class="btn" id="sMod">Salva come modello</button>') +
-        (s.esportata && !s.modello ? '<button class="btn" id="sNon">Segna come non inviata</button>' : '') + '<button class="btn danger" id="sDel">Elimina</button></div></div>');
+        '<div class="riga-btn">' + (s.prot ? '' : '<button class="btn" id="sDup">Duplica</button>') + (s.modello || s.prot ? '' : '<button class="btn" id="sMod">Salva come modello</button>') +
+        (s.esportata && !s.modello ? '<button class="btn" id="sNon">Segna come non inviata</button>' : '') + '<button class="btn danger" id="sDel">' + (s.rif || s.prot ? "Annulla le modifiche" : "Elimina") + '</button></div></div>');
     const m = $("main"), k = this.multi ? this.multi.size : 0;
     const b = this.multi
       ? this.barra('<button class="btn" id="mFine">Fine</button><button class="btn danger" id="mVia"' + (k ? '' : ' disabled') + '>Togli</button><button class="btn pri largo" id="mDos"' + (k ? '' : ' disabled') + '>Dosaggio' + (k ? " (" + k + ")" : "") + '</button>')
-      : this.barra('<button class="btn pri largo" id="bEs">+ Esercizio</button><button class="btn" id="bAltro">Altro</button>' + (s.modello ? '<button class="btn" id="bUsa">Usa</button>' : '<button class="btn" id="bInvia">Invia</button>'));
+      : this.barra('<button class="btn pri largo" id="bEs">+ Esercizio</button><button class="btn" id="bAltro">Altro</button>' + (s.modello ? '<button class="btn" id="bUsa">Usa</button>' : '<button class="btn' + (N.pronto ? ' pri' : '') + '" id="bInvia">' + (N.pronto ? "Salva" : "Invia") + '</button>'));
     m.oninput = e => {
       const c = { sTit: "titolo", sNi: "note_iniziali", sNg: "note_generali" }[e.target.id]; if (!c) return;
       s[c] = e.target.value; this.toccata(s);
@@ -372,7 +412,7 @@ const T = {
       const id = e.target.id;
       if (id === "bEs") { this.f.mostra = 60; this.vai("#s/" + s.id + "/catalogo"); }
       if (id === "bAltro") this.aggiungiAltro(s);
-      if (id === "bInvia") this.invia(s);
+      if (id === "bInvia") N.pronto ? this.salvaNuvola(s) : this.invia(s);
       if (id === "bUsa") { const c = this.creaScheda({ titolo: s.titolo, versione: s.versione, note_iniziali: s.note_iniziali, note_generali: s.note_generali, voci: s.voci }); this.vai("#s/" + c.id); this.avviso("Nuova scheda dal modello."); }
       if (id === "mFine") { this.multi = null; this.vistaScheda(s); }
       if (id === "mVia") { const prima = [...s.voci], flag = new Map(prima.map(v => [v, v.sottovoce])); s.voci = s.voci.filter(v => !this.multi.has(v)); this.multi = null; this.sel = -1; this.ins = null; this.sistema(s); this.annullabile(s, prima, "Righe tolte.", flag); }
@@ -402,7 +442,8 @@ const T = {
     if (id === "sAnt") return this.vai("#s/" + s.id + "/anteprima");
     if (id === "sNon") { s.esportata = ""; this.salva(); return this.vistaScheda(s); }
     if (id === "sMod") { this.creaScheda({ titolo: s.titolo, versione: s.versione, note_iniziali: s.note_iniziali, note_generali: s.note_generali, voci: s.voci, modello: true }); return this.avviso("Salvata tra i modelli, senza cliente."); }
-    if (id === "sDup") { const c = this.creaScheda({ ...copia(s), id: nuovoId(), titolo: s.titolo + " (copia)", creata: adesso(), modificata: adesso(), esportata: "", modo: "" }); this.vai("#s/" + c.id); return this.avviso("Duplicata."); }
+    if (id === "sDup") { const c = this.creaScheda({ ...copia(s), id: nuovoId(), titolo: s.titolo + " (copia)", creata: adesso(), modificata: adesso(), esportata: "", modo: "", rif: "", base: undefined, prot: undefined, proposta: "", dopo: "" }); this.vai("#s/" + c.id); return this.avviso("Duplicata."); }
+    if (id === "sDel" && (s.rif || s.prot)) { if (await this.conferma("Annullare le modifiche?", "Quello che hai cambiato qui e non hai salvato si perde. La versione già salvata resta com'era.", "Annulla le modifiche")) { this.d.schede = this.d.schede.filter(x => x !== s); this.salvaOra(); this.esci(s.prot ? "#p/" + s.prot.id : "#v/" + s.cliente + "/" + s.rif); } return; }
     if (id === "sDel" && await this.conferma(s.modello ? "Eliminare il modello?" : "Eliminare la scheda?", "«" + (s.titolo || "Senza titolo") + "» viene tolta dal telefono. Se l'hai inviata, il file su Drive resta.", "Elimina")) { this.d.schede = this.d.schede.filter(x => x !== s); this.salvaOra(); this.esci(); }
   },
   // esercizi di una sezione (fino alla sezione dopo) o di un gruppo numerato
@@ -504,11 +545,15 @@ const T = {
       '<button class="scelta" data-chiudi="sezione"><b>Sezione</b><span>Titolo di blocco: A. GAMBE, GIORNO 1…</span></button>' +
       '<button class="scelta" data-chiudi="gruppo"><b>Gruppo numerato</b><span>es. QUADRUPEDIA: gli esercizi aggiunti subito dopo diventano 1. 2. 3.</span></button>' +
       '<button class="scelta" data-chiudi="testo"><b>Riga libera</b><span>Testo senza dosaggio: Camminata 20\'…</span></button>' +
+      '<button class="scelta" data-chiudi="cardio"><b>Cardio</b><span>Riscaldamento, cardio tra i blocchi o defaticamento: 6\' CARDIO.</span></button>' +
+      '<button class="scelta" data-chiudi="pha"><b>Giorno PHA</b><span>Sezione con le lettere A, B1, B2… e la riga del formato (triset, superset, circuito).</span></button>' +
       '<button class="scelta" data-chiudi="vuota"><b>Riga vuota</b><span>Uno spazio nella stampa (chiude un gruppo numerato).</span></button>' +
       '<div class="azioni"><span class="sp"></span><button class="btn" data-chiudi="">Annulla</button></div>');
     if (!r) return;
     if (r === "nuovo") return this.esercizioNuovo(s, "");
-    this.aggiungi(s, r === "testo" ? { tipo: "testo", testo: "" } : r === "vuota" ? { tipo: "vuota" } : { tipo: r, titolo: "" });
+    const n = s.voci.filter(v => v.tipo === "sezione" && /^GIORNO\s+\d+/i.test(v.titolo || "")).length;
+    this.aggiungi(s, r === "testo" ? { tipo: "testo", testo: "" } : r === "vuota" ? { tipo: "vuota" } : r === "cardio" ? { tipo: "cardio", durata: "", attivita: "CARDIO", note: "", sottovoce: false }
+      : r === "pha" ? { tipo: "sezione", titolo: "GIORNO " + (n + 1), pha: { formato: "triset", round: "3", recupero: "", pausa: '10"-15"', nota: "" } } : { tipo: r, titolo: "" });
     this.vistaScheda(s, true);
     if (r !== "vuota") this.modificaVoce(s, this.sel, true);
   },
@@ -586,7 +631,24 @@ const T = {
     if (v.tipo === "sezione" || v.tipo === "gruppo") {
       corpo = '<label class="fl">' + (v.tipo === "sezione" ? "Titolo della sezione" : "Titolo del gruppo numerato") + '<input class="inp" data-k="titolo" value="' + esc(v.titolo) + '" placeholder="' + (v.tipo === "sezione" ? "es. A. GAMBE" : "es. QUADRUPEDIA") + '"></label>' +
         (this.blocco(s, i).length ? '<button class="btn" data-chiudi="blocco">Stesso dosaggio a tutti (' + this.blocco(s, i).length + ')</button>' : '');
+      if (v.tipo === "sezione") {   // giorno PHA: lettere A, B1, B2… e riga del formato (la compone il PC)
+        const p = v.pha || {};
+        corpo += '<label class="check"><input type="checkbox" data-phaon="1"' + (v.pha ? " checked" : "") + '> Giorno PHA (lettere A, B1, B2…)</label>' +
+          '<div class="colonna" id="phaCampi"' + (v.pha ? '' : ' hidden') + '><label class="fl">Formato<select class="inp" data-pha="formato">' + this.FORMATI_PHA.map(f => '<option value="' + f[0] + '"' + ((p.formato || "triset") === f[0] ? " selected" : "") + '>' + f[1] + '</option>').join("") + '</select></label>' +
+          '<div class="griglia2"><label class="fl">Round / giri<input class="inp" data-pha="round" value="' + esc(p.round || "") + '" placeholder="3 o 3-4"></label>' +
+          '<label class="fl">Pausa tra gli esercizi<input class="inp" data-pha="pausa" value="' + esc(p.pausa || "") + '" placeholder="10&quot;-15&quot;"></label></div>' +
+          '<label class="fl">Recupero tra i round<input class="inp" data-pha="recupero" value="' + esc(p.recupero || "") + '" placeholder="vuoto = senza recupero"></label>' +
+          '<label class="fl">Altre indicazioni<input class="inp" data-pha="nota" value="' + esc(p.nota || "") + '"></label>' +
+          '<p class="muted small m0">Ogni triset/superset (o il giro del circuito) è un «Gruppo numerato» senza titolo; riscaldamento e cardio sono «Cardio».</p></div>';
+      }
       cursore = '[data-k="titolo"]';
+    } else if (v.tipo === "cardio") {
+      corpo = '<div class="griglia2"><label class="fl">Minuti<input class="inp" data-k="durata" value="' + esc(v.durata || "") + '" placeholder="6 o 15\'/25\'"></label>' +
+        '<label class="fl">Attività<input class="inp" data-k="attivita" list="lCardio" value="' + esc(v.attivita || "") + '" placeholder="CARDIO"></label></div>' +
+        '<datalist id="lCardio"><option value="RISCALDAMENTO"><option value="CARDIO"><option value="CARDIO DEFATICAMENTO"></datalist>' +
+        testo("note", "Nota") +
+        (this.dopoGruppo(s, i) ? '<label class="check"><input type="checkbox" data-k="sottovoce"' + (v.sottovoce ? " checked" : "") + '> Fa parte del gruppo sopra (cardio dentro il circuito)</label>' : '');
+      cursore = '[data-k="durata"]';
     } else if (v.tipo === "testo") { corpo = testo("testo", "Testo", "es. Camminata 20'"); cursore = '[data-k="testo"]'; }
     else if (v.tipo === "vuota") corpo = '<p class="muted m0">Riga vuota: nella stampa lascia uno spazio.</p>';
     else {
@@ -604,13 +666,18 @@ const T = {
         (this.dopoGruppo(s, i) ? '<label class="check"><input type="checkbox" data-k="sottovoce"' + (v.sottovoce ? " checked" : "") + '> Fa parte del gruppo numerato</label>' : '');
       if (nuovo && !v.nome) cursore = '[data-k="nome"]';
     }
-    const tit = { sezione: "Sezione", gruppo: "Gruppo numerato", testo: "Riga libera", vuota: "Riga vuota" }[v.tipo] || v.nome || "Esercizio nuovo";
+    const tit = { sezione: "Sezione", gruppo: "Gruppo numerato", testo: "Riga libera", vuota: "Riga vuota", cardio: "Cardio" }[v.tipo] || v.nome || "Esercizio nuovo";
     return this.dialogo('<h3>' + esc(tit) + '</h3><div class="colonna">' + corpo +
       '<div class="riga-btn piccoli"><button class="btn" data-mv="-1" aria-label="Sposta su">↑</button><button class="btn" data-mv="1" aria-label="Sposta giù">↓</button><button class="btn" data-chiudi="dopo">+ Dopo</button>' +
       (v.tipo !== "vuota" ? '<button class="btn" data-chiudi="dup">Duplica</button>' : '') + '<button class="btn danger" data-chiudi="del">Togli</button></div></div>' +
       '<div class="azioni fisse"><button class="btn" data-chiudi="prec" aria-label="Riga precedente"' + (this.vicina(s, i, -1) < 0 ? " disabled" : "") + '>‹</button><span class="muted small" id="pos">' + (i + 1) + ' di ' + s.voci.length + '</span><button class="btn" data-chiudi="succ" aria-label="Riga successiva"' + (this.vicina(s, i, 1) < 0 ? " disabled" : "") + '>›</button><span class="sp"></span><button class="btn pri" data-chiudi="ok">Fatto</button></div>', {
       cursore: nuovo ? cursore : "",
       input: (e, d) => {
+        if (e.target.dataset.phaon) {
+          if (e.target.checked) v.pha = v._pha || { formato: "triset", round: "3", recupero: "", pausa: '10"-15"', nota: "" }; else { v._pha = v.pha; delete v.pha; }
+          d.querySelector("#phaCampi").hidden = !v.pha; this.toccata(s); return;
+        }
+        if (e.target.dataset.pha && v.pha) { v.pha[e.target.dataset.pha] = e.target.value; this.toccata(s); return; }
         const k = e.target.dataset.k; if (!k) return;
         v[k] = e.target.type === "checkbox" ? e.target.checked : e.target.value;
         if (e.target.classList.contains("cresce")) this.cresci(e.target);
@@ -660,9 +727,11 @@ const T = {
     const usati = new Set(); for (const e of this.cat.esercizi) for (const x of split(e[campo])) usati.add(x);
     return [...elenco.filter(x => usati.has(x)), ...[...usati].filter(x => !elenco.includes(x)).sort((a, b) => a.localeCompare(b, "it"))];
   },
+  // s.sola: solo consultazione (nessuna scheda aperta), un tocco apre l'esercizio
   vistaCatalogo(s) {
-    this.titolo("Aggiungi esercizi");
+    this.titolo(s.sola ? "Catalogo" : "Aggiungi esercizi");
     const C = this.cat, f = this.f, barra = () => {
+      if (s.sola) return this.barra("");
       this.barra('<button class="btn" id="cNuovo">Esercizio nuovo</button><button class="btn pri largo" id="cFine">Fine' + (this._aggiunti ? " (" + this._aggiunti + ")" : "") + '</button>').onclick = e => { if (e.target.id === "cFine") history.back(); if (e.target.id === "cNuovo") this.esercizioNuovo(s, f.q); };
     };
     this._aggiunti = 0; barra();
@@ -670,7 +739,7 @@ const T = {
     if (!C) { $("main").innerHTML = '<div class="nota">Il catalogo non è ancora sul telefono. Puoi aggiungere esercizi nuovi, oppure caricare il catalogo dal menu ☰.</div>'; return; }
     const E = this.elenchi(), sel = (id, l, vals, cur) => vals.length ? '<select class="inp' + (cur ? " attivo" : "") + '" id="' + id + '" aria-label="' + l + '"><option value="">' + l + '</option>' + vals.map(x => '<option' + (x === cur ? " selected" : "") + '>' + esc(x) + '</option>').join("") + '</select>' : "";
     const prima = this.ins !== null && s.voci[this.ins - 1];
-    $("main").innerHTML = '<div class="cerca"><input class="inp" id="cQ" type="search" placeholder="Cerca per nome, attrezzo, codice…" value="' + esc(f.q) + '" autocomplete="off" enterkeyhint="search">' +
+    $("main").innerHTML = (s.sola ? this.rigaStato() : '') + '<div class="cerca"><input class="inp" id="cQ" type="search" placeholder="Cerca per nome, attrezzo, codice…" value="' + esc(f.q) + '" autocomplete="off" enterkeyhint="search">' +
         '<div class="filtri">' + sel("cPos", "Posizione", this.valori("posizione", E.posizione), f.pos) + sel("cAtt", "Attrezzo", ["corpo libero", ...this.valori("attrezzi", E.attrezzi)], f.att) + sel("cDist", "Distretto", this.valori("distretto", E.distretto), f.dist) + '</div>' +
         '<div class="seg" role="tablist">' + [["tutti", "Tutti"], ["recenti", "Recenti"], ["preferiti", "Preferiti"]].map(([k, l]) => '<button role="tab" data-ct="' + k + '" aria-selected="' + (f.tab === k) + '">' + l + '</button>').join("") + '</div></div>' +
       (prima ? '<p class="qui"><span>Inserisco dopo: ' + esc((prima.nome || prima.titolo || prima.testo || "riga vuota").slice(0, 60)) + '</span></p>' : '') + '<div class="voci" id="cLista"></div>';
@@ -695,6 +764,7 @@ const T = {
       const riga = e.target.closest("[data-cod]"), es = riga && this.esercizio(riga.dataset.cod);
       if (es) {
         if (e.target.closest(".stella")) return this.preferito(es.codice, riga);
+        if (s.sola) return this.vai("#e/" + es.codice);
         if (e.target.closest(".vedi")) { const r = await this.dettaglio(es); if (r === "add") aggiungi(es); if (r === "pref") this.preferito(es.codice, riga); return; }
         return aggiungi(es);
       }
@@ -735,7 +805,7 @@ const T = {
         '<button class="stella" aria-label="Preferito" aria-pressed="' + p + '">' + (p ? "★" : "☆") + '</button></div>';
     }).join("") : '<p class="vuoto">' + vuoto + '</p>' + (filtri ? '<button class="btn" id="cPulisci">Togli i filtri</button>' : '')) +
       (tot > L.length ? '<button class="btn" id="cAltri">Mostra altri (' + (tot - L.length) + ')</button>' : '') +
-      (f.q.trim() ? '<button class="btn" id="cCrea">Non c\'è? Crea «' + esc(f.q) + '» come esercizio nuovo</button>' : '');
+      (f.q.trim() && !s.sola ? '<button class="btn" id="cCrea">Non c\'è? Crea «' + esc(f.q) + '» come esercizio nuovo</button>' : '');
     this.segnaInseriti(s);
   },
   scegliFile() {
@@ -760,14 +830,18 @@ const T = {
   },
 
   /* ---------- anteprima indicativa ---------- */
-  vistaAnteprima(s) {
-    this.titolo("Anteprima");
-    const ver = this._antVer && this._antVer.id === s.id ? this._antVer.v : s.versione || (this.cliente(s.cliente) || {}).versione || "illustrata";
+  foglio(s, ver) {
+    const ET = this.etichettePha(s);
     const riga = (v, i) => {
       const es = this.esEsercizio(v);
       const coda = es ? [v.dettaglio, this.elastico(v), this.dosaggio(v), v.note].filter(Boolean).join(" · ") : "";
       const sotto = es ? (v.alternativa ? '<br>Alternativa: ' + esc(v.alternativa) : '') + (v.attenzione ? '<br><b>' + esc(v.attenzione) + '</b>' : '') : "";
-      const num = es && v.sottovoce ? this.numero(s, i) + " " : "";
+      const num = ET[i] ? ET[i] + ". " : (this.inGruppo(v) && v.sottovoce && this.dopoGruppo(s, i)) ? this.numero(s, i) + " " : "";
+      // PHA: il blocco non si stampa (escono le voci con la lettera); sotto il giorno la descrizione del formato
+      if (v.tipo === "gruppo" && this.inPha(s, i)) return "";
+      if (v.tipo === "cardio") return ver === "tabellare" ? '<tr><td>' + esc(num + this.testoCardio(v)) + '</td><td></td><td></td><td></td><td></td></tr>' : '<div class="lib">– ' + esc(num + this.testoCardio(v)) + '</div>';
+      if (v.tipo === "sezione" && v.pha) return ver === "tabellare" ? '<tr><th colspan="5">' + esc(v.titolo) + '</th></tr><tr><td colspan="5">' + esc(this.descrPha(v.pha)) + '</td></tr>'
+        : '<div class="lib tit">' + esc(v.titolo) + '</div><div class="lib muted small">' + esc(this.descrPha(v.pha)) + '</div>';
       if (ver === "tabellare") return v.tipo === "vuota" ? '<tr><td colspan="6">&nbsp;</td></tr>' : es ? '<tr><td>' + num + '<b>' + esc(v.nome) + '</b> ' + esc(coda) + sotto + '</td><td></td><td></td><td></td><td></td></tr>' : '<tr><th colspan="5">' + esc(v.titolo || v.testo) + '</th></tr>';
       if (v.tipo === "vuota") return '<div class="lib">&nbsp;</div>';
       if (v.tipo === "testo") return '<div class="lib">– ' + esc(v.testo) + '</div>';
@@ -776,12 +850,17 @@ const T = {
       return '<div class="lib">' + (num || "– ") + '<b>' + esc(v.nome) + '</b> ' + esc(coda) + sotto + '</div>';
     };
     const righe = s.voci.map(riga).join("");
+    return '<div class="foglio ' + ver + '"><h2>' + esc(s.titolo) + '</h2>' + (s.note_iniziali ? '<p class="pre">' + esc(s.note_iniziali) + '</p>' : '') + (ver === "tabellare" ? '<table><tr><th>Esercizio</th><th>1</th><th>2</th><th>3</th><th>4</th></tr>' + righe + '</table>' : '<div class="corpo">' + righe + '</div>') + (s.note_generali ? '<p class="pre">' + esc(s.note_generali) + '</p>' : '') + '</div>';
+  },
+  vistaAnteprima(s) {
+    this.titolo("Anteprima");
+    const ver = this._antVer && this._antVer.id === s.id ? this._antVer.v : s.versione || (this.cliente(s.cliente) || {}).versione || "illustrata";
     $("main").innerHTML = '<div class="seg" role="tablist">' + VERSIONI.slice(1).map(([v, l]) => '<button role="tab" data-v="' + v + '" aria-selected="' + (v === ver) + '">' + l + '</button>').join("") + '</div>' +
       '<p class="muted small m0">Serve a controllare contenuto e ordine. L\'impaginazione vera si vede sul PC.</p>' +
-      '<div class="foglio ' + ver + '"><h2>' + esc(s.titolo) + '</h2>' + (s.note_iniziali ? '<p class="pre">' + esc(s.note_iniziali) + '</p>' : '') + (ver === "tabellare" ? '<table><tr><th>Esercizio</th><th>1</th><th>2</th><th>3</th><th>4</th></tr>' + righe + '</table>' : '<div class="corpo">' + righe + '</div>') + (s.note_generali ? '<p class="pre">' + esc(s.note_generali) + '</p>' : '') + '</div>';
+      this.foglio(s, ver);
     $("main").oninput = $("main").onchange = null;
     $("main").onclick = e => { const b = e.target.closest("[data-v]"); if (b) { this._antVer = { id: s.id, v: b.dataset.v }; this.vistaAnteprima(s); } };
-    this.barra('<button class="btn" id="aInd">Torna alla scheda</button>' + (s.modello ? '' : '<button class="btn pri" id="aInv">Invia</button>')).onclick = e => { if (e.target.id === "aInd") history.back(); if (e.target.id === "aInv") this.invia(s); };
+    this.barra('<button class="btn" id="aInd">Torna alla scheda</button>' + (s.modello ? '' : '<button class="btn pri" id="aInv">' + (N.pronto ? "Salva" : "Invia") + '</button>')).onclick = e => { if (e.target.id === "aInd") history.back(); if (e.target.id === "aInv") N.pronto ? this.salvaNuvola(s) : this.invia(s); };
   },
 
   /* ---------- file di scambio ---------- */
@@ -863,6 +942,7 @@ const T = {
     const r = await this.dialogo('<h3>CarinaFitCards sul telefono</h3>' +
       '<p class="muted small m0">' + (C ? 'Catalogo del ' + esc(dataIt(C.creato_il)) + ': <b>' + C.esercizi.length + ' esercizi</b>, ' + Object.keys(C.icone || {}).length + ' icone, ' + quanti((C.protocolli || []).length, "protocollo", "protocolli") + ', ' + quanti((C.clienti || []).length, "cliente", "clienti") + '.' : '<b>Catalogo non ancora caricato.</b>') + '</p>' +
       '<button class="scelta" data-chiudi="cat"><b>Aggiorna catalogo</b><span>Scegli catalogo-per-telefono.cfc.json da Drive (sul PC: Impostazioni › Telefono › Esporta).</span></button>' +
+      '<button class="scelta" data-chiudi="coll"><b>Collega al PC</b><span>I dati si allineano da soli, senza inviare file.</span></button>' +
       '<button class="scelta" data-chiudi="copia"><b>Copia di sicurezza</b><span>Tutte le schede e le note in un file. Ultima: ' + (this.d.ultimaCopia ? esc(dataIt(this.d.ultimaCopia)) : "mai") + '.</span></button>' +
       '<button class="scelta" data-chiudi="rip"><b>Ripristina una copia</b><span>Aggiunge ciò che manca e tiene la versione più recente.</span></button>' +
       '<button class="scelta" data-chiudi="aiuto"><b>Come funziona</b><span>Dal telefono al PC in tre passi.</span></button>' +
@@ -871,6 +951,7 @@ const T = {
       '<div class="azioni"><span class="sp"></span><button class="btn" data-chiudi="">Chiudi</button></div>', {
       click: (e, chiudi, d) => { const b = e.target.closest("[data-aspetto]"); if (!b) return; this.d.tema = b.dataset.aspetto; this.salva(); this.tema(); for (const x of d.querySelectorAll("[data-aspetto]")) x.setAttribute("aria-selected", x === b); return false; } });
     if (r === "cat") return this.aggiornaCatalogo();
+    if (r === "coll") return this.dialogo('<h3>Collega al PC</h3><p>Sul PC apri <b>Impostazioni › Telefono</b>, tocca <b>Collega un telefono</b> e inquadra il codice con la fotocamera del telefono.</p><div class="azioni"><span class="sp"></span><button class="btn pri" data-chiudi="">Ho capito</button></div>');
     if (r === "copia") return this.faiCopia();
     if (r === "rip") return this.ripristina();
     if (r === "aiuto") { this.d.senzaGuida = false; this.salva(); await this.dialogo('<h3>Come funziona</h3><ol class="passi">' +
@@ -881,16 +962,16 @@ const T = {
   },
 
   async avvia() {
-    await this.carica();
+    await this.carica(); await N.carica();
     this.tema(); matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => this.tema());
     $("indietro").onclick = () => { if (this.rotta().vista !== "home") history.back(); };
-    $("menu").onclick = () => this.menu();
+    $("menu").onclick = () => N.attivo ? this.vai("#altro") : this.menu();
     // cambio di pagina (anche con il tasto Indietro di Android): chiudo la finestra aperta, quello che c'è scritto è già salvato
     window.addEventListener("hashchange", () => { const c = this._chiudi; this.mostra(); if (c && c === this._chiudi) c(null); });
     document.addEventListener("visibilitychange", () => { if (document.hidden) this.salvaOra(); });
     // aperta direttamente su una scheda o sul catalogo: «indietro» deve tornare all'elenco
     if (location.hash && location.hash !== "#") { const h = location.hash; history.replaceState(null, "", "#"); history.pushState(null, "", h); }
-    this.mostra();
+    this.mostra(); N.avvia();
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});   // chiede ad Android di non cancellare i dati per fare spazio
     if ("serviceWorker" in navigator && location.protocol === "https:") {
       const aveva = !!navigator.serviceWorker.controller;
@@ -899,4 +980,3 @@ const T = {
     }
   },
 };
-T.avvia();
