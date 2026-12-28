@@ -162,20 +162,19 @@ Object.assign(T, {
     const chiesto = N.ops.some(o => o.op.cosa === "pdf" && N.idScheda(o.op.scheda) === x.id);
     this.pagina(x.titolo || "Scheda", "clienti", '<div class="card colonna"><div class="testa-cli"><h2>' + esc(x.titolo || "Scheda") + '</h2><span class="muted small">' + esc([N.nomeDi(c) || cod, dataIt(x.data), (VERSIONI.find(v => v[0] === ver) || ["", ""])[1]].filter(Boolean).join(" · ")) + '</span></div>' +
         '<div class="badges">' + this.attesa(x) + (x.da_verificare ? '<span class="badge nuovo">da verificare</span>' : '') + '</div>' +
-        '<div class="riga-btn"><button class="btn pri" data-az="mod">' + (boz ? "Continua la modifica" : "Modifica") + '</button><button class="btn" data-az="dup">Duplica</button><button class="btn" data-az="pdf" id="bPdf"' + (chiesto ? ' disabled' : '') + '>' + (chiesto ? "PDF richiesto…" : "PDF") + '</button></div>' +
+        '<div class="riga-btn"><button class="btn pri" data-az="mod">' + (boz ? "Continua la modifica" : "Modifica") + '</button><button class="btn" data-az="dup">Duplica</button></div>' +
+        '<div class="riga-btn" id="rPdf">' + (chiesto ? '<p class="m0 small" role="status">… <b>PDF in preparazione sul PC.</b> Di solito basta un minuto: qui comparirà «Apri il PDF».</p>' : '<button class="btn" data-az="pdf">Crea il PDF</button>') + '</div>' +
         '<button class="btn link" data-vai="#ia/' + esc(cod) + "/" + esc(x.id) + '">Chiedi all\'IA una progressione</button></div>' +
       ((x.dubbi || []).length ? '<div class="nota"><b>Da controllare</b><br>' + x.dubbi.map(esc).join("<br>") + '</div>' : '') + (x.note_sul_pc ? '<p class="muted small m0">Questa scheda ha anche note che restano solo sul PC.</p>' : '') +
       this.foglio({ ...x, note_iniziali: x.note_iniziali || "", note_generali: x.note_generali || "" }, ver), {
       mod: () => { const s = N.modifica(cod, x.id); if (s) this.vai("#s/" + s.id); },
       dup: async () => { const s = N.duplica(cod, x.id); const k = await this.scegliCliente(cod); if (k === null) { this.d.schede = this.d.schede.filter(y => y !== s); return this.salvaOra(); } s.cliente = typeof k === "object" ? "" : k; if (s.cliente !== cod) s.titolo = x.titolo; this.salvaOra(); this.vai("#s/" + s.id); },
-      pdf: async () => {
-        if (await N.pdf(x.id, x)) {
-          const k = await this.dialogo('<h3>PDF della scheda</h3><button class="scelta" data-chiudi="apri"><b>Apri</b></button><button class="scelta" data-chiudi="cond"><b>Condividi</b><span>WhatsApp, email, stampa…</span></button><div class="azioni"><span class="sp"></span><button class="btn" data-chiudi="">Chiudi</button></div>');
-          if (k === "apri") N.apriPdf(x.id); if (k === "cond") N.condividiPdf(x.id); return;
-        }
-        await N.metti({ tipo: "richiesta", cosa: "pdf", cliente: cod, scheda: x.id }); this.mostra();
-        this.avviso("Il PDF lo prepara il PC: arriva qui quando è acceso.");
-      } });
+      pdf: async () => { await N.metti({ tipo: "richiesta", cosa: "pdf", cliente: cod, scheda: x.id }); this.mostra(); },
+      pdfApri: () => N.apriPdf(x.id), pdfCond: () => N.condividiPdf(x.id),
+      });
+    // il PDF è già sul telefono e vale per questa versione della scheda: si apre e si condivide da qui
+    const riga = document.getElementById("rPdf");
+    if (!chiesto) N.pdf(x.id, x).then(f => { if (f) riga.innerHTML = '<button class="btn pri" data-az="pdfApri">Apri il PDF</button><button class="btn" data-az="pdfCond">Condividi il PDF</button>'; }).catch(() => {});
   },
 
   /* ---------- catalogo ---------- */
@@ -311,11 +310,39 @@ Object.assign(T, {
       } });
   },
 
+  /* ---------- collegarsi da dentro l'app: inquadrando il codice o incollando il collegamento ---------- */
+  async vistaInquadra() {
+    let foto = false; try { foto = !!navigator.mediaDevices && "BarcodeDetector" in window && (await BarcodeDetector.getSupportedFormats()).includes("qr_code"); } catch (_) {}
+    if (this.rotta().vista !== "collega" || this.rotta().id) return;
+    const segui = t => { const m = /#collega\/([^\/\s]+)\/([A-Za-z0-9]{6,12})/.exec(t || ""); if (m) this.sostituisci("#collega/" + m[1] + "/" + m[2]); else this.avviso("Non è il collegamento di CarinaFitCards: usa quello mostrato dal PC.", true); };
+    this.pagina("Collega al PC", "", '<div class="card colonna"><h2 class="m0">Collega questo telefono</h2><p class="m0">Sul PC apri <b>Impostazioni › Telefono</b> e premi <b>Collega un telefono</b>. ' + (foto ? 'Poi inquadra il codice che compare.' : 'Inquadra il codice con la fotocamera del telefono, scegli «Copia il collegamento» nella pagina che si apre e torna qui.') + '</p>' +
+      (foto ? '<button class="btn pri" data-az="foto">Inquadra il codice</button>' : '') +
+      '<label class="fl">' + (foto ? 'Oppure incolla il collegamento' : 'Collegamento') + '<input class="inp" id="cLink" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://…"></label>' +
+      '<div class="riga-btn"><button class="btn" data-az="incolla">Incolla</button><button class="btn' + (foto ? '' : ' pri') + '" data-az="avanti">Continua</button></div></div>', {
+      avanti: () => segui(document.getElementById("cLink").value),
+      incolla: async () => { try { const t = await navigator.clipboard.readText(); document.getElementById("cLink").value = t; segui(t); } catch (_) { this.avviso("Tieni premuto sul campo e scegli Incolla.", true); } },
+      foto: async () => { const t = await this.inquadra(); if (t) segui(t); } });
+  },
+  async inquadra() {
+    let s; try { s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } }); } catch (_) { this.avviso("Non posso usare la fotocamera: consentila nelle impostazioni del telefono, oppure incolla il collegamento.", true); return null; }
+    let timer;
+    try {
+      return await this.dialogo('<h3>Inquadra il codice sul PC</h3><video id="qrVideo" playsinline muted style="width:100%;max-height:60vh;object-fit:cover;border-radius:12px;background:#000"></video><div class="azioni"><span class="sp"></span><button class="btn" data-chiudi="">Annulla</button></div>', { pronto: async (d, chiudi) => {
+        const v = d.querySelector("#qrVideo"), D = new BarcodeDetector({ formats: ["qr_code"] }); v.srcObject = s; try { await v.play(); } catch (_) {}
+        const guarda = async () => { if (!v.isConnected || !d.open) return; try { const q = (await D.detect(v))[0]; if (q) return chiudi(q.rawValue); } catch (_) {} timer = setTimeout(guarda, 250); };
+        guarda();
+      } });
+    } finally { clearTimeout(timer); for (const t of s.getTracks()) t.stop(); }
+  },
+
   /* ---------- collegamento (dal codice QR del PC: #collega/<indirizzo>/<codice>) ---------- */
   vistaCollega(r) {
-    const id = decodeURIComponent(r.id), cod = r.sotto, gia = N.attivo;
+    if (!r.id) return this.vistaInquadra();
+    const id = decodeURIComponent(r.id), cod = r.sotto, gia = N.attivo, browser = !matchMedia("(display-mode: standalone)").matches;
     this.pagina("Collega al PC", "", '<div class="card colonna"><div class="testa-cli"><h2>Collega questo telefono</h2></div><p class="m0">' + (gia ? 'Questo telefono è già collegato. Se continui, il collegamento viene rifatto.' : 'Clienti, schede, catalogo e protocolli del PC compaiono qui e restano allineati da soli.') + '</p>' +
-      '<p class="m0 small muted">Sul telefono arrivano i nomi dei clienti: usa solo il tuo telefono, con il blocco schermo attivo. Le bozze che hai già qui restano.</p><button class="btn pri" data-az="si" id="cSi">Collega</button><button class="btn" data-vai="#">Non ora</button></div>', {
+      '<p class="m0 small muted">Sul telefono arrivano i nomi dei clienti: usa solo il tuo telefono, con il blocco schermo attivo. Le bozze che hai già qui restano.</p><button class="btn pri" data-az="si" id="cSi">Collega</button><button class="btn" data-vai="#">Non ora</button></div>' +
+      (browser && !gia ? '<div class="card colonna"><b>Hai già l\'app sulla schermata Home?</b><p class="m0 small muted">Collega quella: copia il collegamento, apri l\'app e scegli ☰ › Collega al PC › Incolla. Vale per un solo collegamento: non toccare «Collega» qui.</p><button class="btn" data-az="copiaColl">Copia il collegamento</button></div>' : ''), {
+      copiaColl: async () => { try { await navigator.clipboard.writeText(location.href); this.avviso("Copiato. Ora apri l'app dalla schermata Home."); } catch (_) { this.avviso("Non riesco a copiare: usa «Inquadra il codice» dentro l'app.", true); } },
       si: async (_, b) => {
         if (gia && N.ops.length && !(await this.conferma("Ci sono modifiche in attesa", "Rifacendo il collegamento si perdono. Continuare?", "Continua"))) return;
         b.disabled = true; b.textContent = "Mi collego…";

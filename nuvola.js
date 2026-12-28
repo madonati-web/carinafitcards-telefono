@@ -37,7 +37,7 @@ const N = {
     } catch (_) {}
     this.componi();
   },
-  async salvaOps() { await Archivio.scrivi("n:ops", this.ops); await Archivio.scrivi("n:rif", this.rif); await Archivio.scrivi("n:errori", this.errori); await Archivio.scrivi("n:visti", this.visti); },
+  async salvaOps() { if (T._riparte) return; T._segno = T.segno(nuovoId()); await Archivio.scrivi("n:ops", this.ops); await Archivio.scrivi("n:rif", this.rif); await Archivio.scrivi("n:errori", this.errori); await Archivio.scrivi("n:visti", this.visti); },
 
   /* ---------- ponte ---------- */
   async chiama(a, dati = {}, conf = this.conf) {
@@ -67,6 +67,7 @@ const N = {
   nomeTelefono() { const m = /Android[^;]*;\s*([^;)]+?)(?:\s+Build|\))/.exec(navigator.userAgent); return m && m[1].length > 1 ? m[1] : "Telefono Android"; },
   /* toglie dal telefono tutto ciò che è arrivato dal PC (scollegato qui o dal PC) */
   async dimentica() {
+    T._segno = T.segno(nuovoId());
     await this.togli(...(await this.chiavi("p:")), ...(await this.chiavi("f:")), "n:conf", "n:ops", "n:rif", "n:errori", "n:uso", "n:visti");
     Object.assign(this, { conf: null, ind: null, pc: "", parti: {}, ops: [], rif: {}, errori: [], visti: {}, indici: {}, _impronta: "", M: null });
     T.cat = (await Archivio.leggi("catalogo")) || null; T.indice(); T.d.etichette = {};
@@ -88,7 +89,7 @@ const N = {
     ora();
   },
   async giro() {
-    if (!this.attivo) return;
+    if (!this.attivo || T._riparte) return;
     if (this._giro) { this._ancora = true; return this._giro; }
     this._giro = this._corri().finally(() => { this._giro = null; this._fine = Date.now(); if (this._ancora) { this._ancora = false; setTimeout(() => this.giro(), 300); } });
     this.disegnaStato();
@@ -175,7 +176,7 @@ const N = {
     if (op.cosa === "pdf") {
       dati.m = (this.scheda(op.cliente, f.scheda) || {}).modificata_il || "";   // se poi la scheda cambia, questo PDF non vale più
       await Archivio.scrivi("f:" + f.scheda, dati);
-      T.avviso("PDF pronto.", false, ["Apri", () => N.apriPdf(f.scheda)]);
+      T.avviso("PDF pronto.", false, ["Apri", () => N.apriPdf(f.scheda), 15000]);
     }
     if (op.cosa === "importa") {
       const s = T.creaScheda({ titolo: dati.titolo, cliente: f.codice, note_iniziali: dati.note_iniziali, note_generali: dati.note_generali, voci: dati.voci });

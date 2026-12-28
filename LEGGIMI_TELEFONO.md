@@ -1,10 +1,26 @@
 # CarinaFitCards sul telefono (Android)
 
 App web installabile (PWA): si apre in Chrome, si aggiunge alla schermata Home e funziona anche senza rete.
-Serve per **preparare** una scheda in sala o fuori; la scheda si **finisce e si stampa sul PC**.
+Dalla 2.0 può essere **collegata al PC**: clienti, schede, catalogo, protocolli e proposte sono gli stessi sul PC e sul telefono.
+Senza collegamento resta il modo di prima, con i file su Drive.
 
-## Come si usa
+## App collegata (2.0, con il programma 0.13 o successivo)
 
+1. **Preparazione, una volta sola**: PC › Impostazioni › Telefono › «Prepara il collegamento». La finestra guida nella creazione
+   del «ponte», un piccolo programma Google Apps Script (`app\ponte`) nell'account Google dell'istruttrice. È gratuito.
+2. **Collegare un telefono**: sul PC «Collega un telefono»; nell'app ☰ › «Collega al PC» › «Inquadra il codice» e tocca «Collega».
+   Il codice vale 15 minuti e per un telefono. Va inquadrato da dentro l'app: aperto in un altro browser, i dati resterebbero lì.
+3. **Uso**: ogni modifica fatta sul telefono parte da sola appena c'è rete; quelle del PC arrivano da sole.
+   Le modifiche del telefono le registra un PC con il programma aperto: se i PC sono spenti, restano in attesa e non si perdono.
+   Il PDF lo prepara il PC: nella scheda «Crea il PDF» e, dopo circa un minuto, «Apri il PDF» o «Condividi il PDF».
+4. **Stessa scheda cambiata da due parti**: si tengono entrambe le versioni, con un avviso.
+5. **Telefono perso**: Impostazioni › Telefono › «Scollega». I dati dei clienti si tolgono dal telefono appena l'app torna in rete.
+
+Dati dei clienti sul telefono: di base solo nome e cognome. Limitazioni funzionali, note del cliente e note delle schede restano sul PC,
+salvo scelta diversa in Impostazioni › Telefono. L'app pubblicata non contiene dati di clienti né chiavi.
+Prova con dati inventati: `python -I app\test\prova_telefono.py <cartella nuova>`.
+
+## Come si usa senza collegamento
 1. **Catalogo sul telefono** (la prima volta e quando cambia il catalogo)
    - PC: CarinaFitCards › Impostazioni › Telefono › «Esporta il catalogo per il telefono».
      Il file `catalogo-per-telefono.cfc.json` finisce in `Il mio Drive\CarinaFitCards-telefono`.
@@ -40,12 +56,12 @@ Per installarla sul telefono l'app deve stare su un sito **https**. Nella cartel
 dell'app: **nessun catalogo e nessun dato di clienti** (il catalogo arriva dal file su Drive).
 
 File da pubblicare (tutti quelli di `app\mobile` tranne questo LEGGIMI):
-`index.html, app.js, style.css, sw.js, manifest.webmanifest, icona.svg, icona-192.png, icona-512.png`
+`index.html, app.js, nuvola.js, schermate.js, style.css, sw.js, manifest.webmanifest, icona.svg, icona-192.png, icona-512.png`
 
 ### GitHub Pages (gratuito)
 1. Crea un account su github.com (se non c'è).
 2. «New repository», nome per esempio `carinafitcards-telefono`, **Public**, crea.
-3. «Add file › Upload files»: trascina gli 8 file, «Commit changes».
+3. «Add file › Upload files»: trascina i 10 file, «Commit changes».
 4. Settings › Pages › Source: «Deploy from a branch», Branch: `main`, cartella `/ (root)`, Save.
 5. Dopo 1–2 minuti l'indirizzo è `https://<nome-utente>.github.io/carinafitcards-telefono/`.
 

@@ -5,7 +5,7 @@
    Nei file inviati niente nomi di clienti: solo il codice (C012) o un riferimento. Le etichette dei clienti
    («C012 = Maria») restano sul telefono e non finiscono mai in nessun file.
    Dalla 2.0, se il telefono è collegato al PC, dati e modifiche passano da soli: nuvola.js (collegamento) e schermate.js. */
-const VERSIONE_APP = "2.0.0";
+const VERSIONE_APP = "2.0.1";
 const FORMATO_SCHEDA = "carinafitcards-scheda", FORMATO_CATALOGO = "carinafitcards-catalogo", FORMATO_NOTA = "carinafitcards-nota", FORMATO_COPIA = "carinafitcards-copia";
 const VERSIONE_FORMATO = 1, CHIAVE = "cfc_tel_v1", CARTELLA = "CarinaFitCards-telefono", GIORNI_CATALOGO = 30;
 const VERSIONI = [["", "Come da cliente"], ["illustrata", "Illustrata"], ["testuale", "Solo testo"], ["tabellare", "Tabella"]];
@@ -63,7 +63,8 @@ const T = {
   salva() { clearTimeout(this._t); this._t = setTimeout(() => this.salvaOra(), 250); },
   salvaOra() {
     clearTimeout(this._t);
-    try { localStorage.setItem(CHIAVE, JSON.stringify(this.d)); }
+    if (this._riparte) return;
+    try { const t = JSON.stringify(this.d); if (t !== localStorage.getItem(CHIAVE)) { localStorage.setItem(CHIAVE, t); this._segno = this.segno(nuovoId()); } }
     catch (e) { this.avviso("Memoria del telefono piena: elimina qualche scheda vecchia.", true); }
   },
   scheda(id) { return this.d.schede.find(s => s.id === id); },
@@ -122,7 +123,7 @@ const T = {
     try { e.showPopover(); } catch (_) {}   // sopra anche alle finestre aperte
     e.classList.add("on");
     e.onclick = ev => { if (!ev.target.closest("button")) chiudi(); };   // un tocco sull'avviso lo chiude
-    clearTimeout(e._t); e._t = setTimeout(chiudi, err || azione ? 6000 : 2200);
+    clearTimeout(e._t); e._t = setTimeout(chiudi, (azione && azione[2]) || (err || azione ? 6000 : 2200));
   },
   dialogo(html, opz = {}) {
     const d = $("dlg");
@@ -951,7 +952,7 @@ const T = {
       '<div class="azioni"><span class="sp"></span><button class="btn" data-chiudi="">Chiudi</button></div>', {
       click: (e, chiudi, d) => { const b = e.target.closest("[data-aspetto]"); if (!b) return; this.d.tema = b.dataset.aspetto; this.salva(); this.tema(); for (const x of d.querySelectorAll("[data-aspetto]")) x.setAttribute("aria-selected", x === b); return false; } });
     if (r === "cat") return this.aggiornaCatalogo();
-    if (r === "coll") return this.dialogo('<h3>Collega al PC</h3><p>Sul PC apri <b>Impostazioni › Telefono</b>, tocca <b>Collega un telefono</b> e inquadra il codice con la fotocamera del telefono.</p><div class="azioni"><span class="sp"></span><button class="btn pri" data-chiudi="">Ho capito</button></div>');
+    if (r === "coll") return this.vai("#collega");
     if (r === "copia") return this.faiCopia();
     if (r === "rip") return this.ripristina();
     if (r === "aiuto") { this.d.senzaGuida = false; this.salva(); await this.dialogo('<h3>Come funziona</h3><ol class="passi">' +
@@ -961,14 +962,20 @@ const T = {
       '<p class="muted small">Per il cliente usa il codice (C012) o un riferimento senza cognome.</p><div class="azioni"><span class="sp"></span><button class="btn pri" data-chiudi="">Ho capito</button></div>'); }
   },
 
+  /* L'app installata e una pagina del browser usano la stessa memoria: se l'altra ha cambiato qualcosa mentre questa era nascosta
+     (per esempio ha collegato il telefono) riparto da ciò che è salvato, invece di coprirlo con i dati vecchi. */
+  segno(nuovo) { try { if (nuovo) localStorage.setItem("cfc_tel_segno", nuovo); return localStorage.getItem("cfc_tel_segno") || ""; } catch (_) { return ""; } },
+  altraFinestra() { if (this.segno() !== this._segno) { this._riparte = true; location.reload(); } },
   async avvia() {
+    this._segno = this.segno();
     await this.carica(); await N.carica();
     this.tema(); matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => this.tema());
     $("indietro").onclick = () => { if (this.rotta().vista !== "home") history.back(); };
     $("menu").onclick = () => N.attivo ? this.vai("#altro") : this.menu();
     // cambio di pagina (anche con il tasto Indietro di Android): chiudo la finestra aperta, quello che c'è scritto è già salvato
     window.addEventListener("hashchange", () => { const c = this._chiudi; this.mostra(); if (c && c === this._chiudi) c(null); });
-    document.addEventListener("visibilitychange", () => { if (document.hidden) this.salvaOra(); });
+    document.addEventListener("visibilitychange", () => { if (document.hidden) this.salvaOra(); else this.altraFinestra(); });
+    window.addEventListener("pageshow", e => { if (e.persisted) this.altraFinestra(); });   // tornata dalla memoria del browser
     // aperta direttamente su una scheda o sul catalogo: «indietro» deve tornare all'elenco
     if (location.hash && location.hash !== "#") { const h = location.hash; history.replaceState(null, "", "#"); history.pushState(null, "", h); }
     this.mostra(); N.avvia();
