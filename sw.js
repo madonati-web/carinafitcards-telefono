@@ -1,7 +1,8 @@
 /* CarinaFitCards telefono: l'app si apre subito dalla copia sul telefono, anche senza rete o con rete debole.
    Cambiando VERSIONE il telefono scarica in sottofondo i file nuovi e l'app propone «Aggiorna». */
-const VERSIONE = "cfc-tel-2.0.1";
-const FILE = ["./", "index.html", "app.js", "nuvola.js", "schermate.js", "style.css", "manifest.webmanifest", "icona.svg", "icona-192.png", "icona-512.png"];
+const VERSIONE = "cfc-tel-2.1.0";
+const FILE = ["./", "index.html", "app.js", "nuvola.js", "schermate.js", "style.css", "stampa.html", "stampa.js", "stampa-modelli.js", "stampa-pagina.js",
+  "font/montserrat.woff2", "font/montserrat-corsivo.woff2", "font/selawik.woff2", "font/selawik-grassetto.woff2", "manifest.webmanifest", "icona.svg", "icona-192.png", "icona-512.png"];
 
 self.addEventListener("install", e => {
   // cache: "reload" = i file freschi dal sito, non quelli tenuti da parte da Chrome

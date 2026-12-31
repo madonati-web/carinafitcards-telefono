@@ -159,22 +159,25 @@ Object.assign(T, {
   vScheda(r) {
     const [cod, id] = this.rottaVera(r), x = N.scheda(cod, id); if (!x) return false;
     const c = N.cliente(cod) || {}, ver = x.versione || c.formato || "illustrata", boz = this.d.schede.find(s => s.rif === x.id);
+    const tel = N.perStampa(cod, x.id), qui = tel.motivo === undefined;
     const chiesto = N.ops.some(o => o.op.cosa === "pdf" && N.idScheda(o.op.scheda) === x.id);
     this.pagina(x.titolo || "Scheda", "clienti", '<div class="card colonna"><div class="testa-cli"><h2>' + esc(x.titolo || "Scheda") + '</h2><span class="muted small">' + esc([N.nomeDi(c) || cod, dataIt(x.data), (VERSIONI.find(v => v[0] === ver) || ["", ""])[1]].filter(Boolean).join(" · ")) + '</span></div>' +
         '<div class="badges">' + this.attesa(x) + (x.da_verificare ? '<span class="badge nuovo">da verificare</span>' : '') + '</div>' +
         '<div class="riga-btn"><button class="btn pri" data-az="mod">' + (boz ? "Continua la modifica" : "Modifica") + '</button><button class="btn" data-az="dup">Duplica</button></div>' +
-        '<div class="riga-btn" id="rPdf">' + (chiesto ? '<p class="m0 small" role="status">… <b>PDF in preparazione sul PC.</b> Di solito basta un minuto: qui comparirà «Apri il PDF».</p>' : '<button class="btn" data-az="pdf">Crea il PDF</button>') + '</div>' +
+        (qui ? '<div class="riga-btn"><button class="btn pri" data-az="stampa">Crea il PDF</button></div>' : tel.motivo ? '<p class="muted small m0">' + esc(tel.motivo) + '</p>' : '') +
+        '<div class="riga-btn" id="rPdf">' + (chiesto ? '<p class="m0 small" role="status">… <b>PDF in preparazione sul PC.</b> Di solito basta un minuto: qui comparirà «Apri il PDF».</p>' : '<button class="btn' + (qui ? ' link' : '') + '" data-az="pdf">' + (qui ? 'Fallo creare dal PC' : 'Crea il PDF') + '</button>') + '</div>' +
         '<button class="btn link" data-vai="#ia/' + esc(cod) + "/" + esc(x.id) + '">Chiedi all\'IA una progressione</button></div>' +
       ((x.dubbi || []).length ? '<div class="nota"><b>Da controllare</b><br>' + x.dubbi.map(esc).join("<br>") + '</div>' : '') + (x.note_sul_pc ? '<p class="muted small m0">Questa scheda ha anche note che restano solo sul PC.</p>' : '') +
       this.foglio({ ...x, note_iniziali: x.note_iniziali || "", note_generali: x.note_generali || "" }, ver), {
       mod: () => { const s = N.modifica(cod, x.id); if (s) this.vai("#s/" + s.id); },
       dup: async () => { const s = N.duplica(cod, x.id); const k = await this.scegliCliente(cod); if (k === null) { this.d.schede = this.d.schede.filter(y => y !== s); return this.salvaOra(); } s.cliente = typeof k === "object" ? "" : k; if (s.cliente !== cod) s.titolo = x.titolo; this.salvaOra(); this.vai("#s/" + s.id); },
       pdf: async () => { await N.metti({ tipo: "richiesta", cosa: "pdf", cliente: cod, scheda: x.id }); this.mostra(); },
+      stampa: () => N.stampa(cod, x.id),
       pdfApri: () => N.apriPdf(x.id), pdfCond: () => N.condividiPdf(x.id),
       });
     // il PDF è già sul telefono e vale per questa versione della scheda: si apre e si condivide da qui
     const riga = document.getElementById("rPdf");
-    if (!chiesto) N.pdf(x.id, x).then(f => { if (f) riga.innerHTML = '<button class="btn pri" data-az="pdfApri">Apri il PDF</button><button class="btn" data-az="pdfCond">Condividi il PDF</button>'; }).catch(() => {});
+    if (!chiesto) N.pdf(x.id, x).then(f => { if (f) riga.innerHTML = '<button class="btn' + (qui ? '' : ' pri') + '" data-az="pdfApri">Apri il PDF' + (qui ? ' del PC' : '') + '</button><button class="btn" data-az="pdfCond">Condividi il PDF</button>'; }).catch(() => {});
   },
 
   /* ---------- catalogo ---------- */

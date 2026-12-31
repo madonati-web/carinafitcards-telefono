@@ -12,7 +12,9 @@ Senza collegamento resta il modo di prima, con i file su Drive.
    Il codice vale 15 minuti e per un telefono. Va inquadrato da dentro l'app: aperto in un altro browser, i dati resterebbero lì.
 3. **Uso**: ogni modifica fatta sul telefono parte da sola appena c'è rete; quelle del PC arrivano da sole.
    Le modifiche del telefono le registra un PC con il programma aperto: se i PC sono spenti, restano in attesa e non si perdono.
-   Il PDF lo prepara il PC: nella scheda «Crea il PDF» e, dopo circa un minuto, «Apri il PDF» o «Condividi il PDF».
+   **PDF** (dalla 2.1, con il programma 0.16 o successivo): «Crea il PDF» apre la scheda impaginata come sul PC; «Salva o stampa il PDF» ›
+   «Salva come PDF». Funziona anche senza rete e con il PC spento. Il PDF resta sul telefono: non entra nell'archivio dei PDF del PC.
+   Le schede con note o progressioni rimaste sul PC le stampa il PC, come prima: dopo circa un minuto «Apri il PDF» o «Condividi il PDF».
 4. **Stessa scheda cambiata da due parti**: si tengono entrambe le versioni, con un avviso.
 5. **Telefono perso**: Impostazioni › Telefono › «Scollega». I dati dei clienti si tolgono dal telefono appena l'app torna in rete.
 
@@ -56,12 +58,13 @@ Per installarla sul telefono l'app deve stare su un sito **https**. Nella cartel
 dell'app: **nessun catalogo e nessun dato di clienti** (il catalogo arriva dal file su Drive).
 
 File da pubblicare (tutti quelli di `app\mobile` tranne questo LEGGIMI):
-`index.html, app.js, nuvola.js, schermate.js, style.css, sw.js, manifest.webmanifest, icona.svg, icona-192.png, icona-512.png`
+`index.html, app.js, nuvola.js, schermate.js, style.css, sw.js, manifest.webmanifest, icona.svg, icona-192.png, icona-512.png,
+stampa.html, stampa.js, stampa-modelli.js, stampa-pagina.js` e la cartella `font`
 
 ### GitHub Pages (gratuito)
 1. Crea un account su github.com (se non c'è).
 2. «New repository», nome per esempio `carinafitcards-telefono`, **Public**, crea.
-3. «Add file › Upload files»: trascina i 10 file, «Commit changes».
+3. «Add file › Upload files»: trascina i file e la cartella `font`, «Commit changes».
 4. Settings › Pages › Source: «Deploy from a branch», Branch: `main`, cartella `/ (root)`, Save.
 5. Dopo 1–2 minuti l'indirizzo è `https://<nome-utente>.github.io/carinafitcards-telefono/`.
 
@@ -80,6 +83,9 @@ Con CarinaFitCards aperto: `http://127.0.0.1:8765/m/` in Edge (F12 › modalità
 Qui l'installazione e il funzionamento senza rete non si attivano (servono https).
 
 ## Note tecniche
+- Stampa: `stampa.js` rifà in JavaScript le impaginazioni di `stampa.py`; `stampa-modelli.js` è generato da lì. Se cambia `stampa.py`:
+  `python -I app\test\estrai_modelli.py app\stampa.py > app\mobile\stampa-modelli.js` (da cmd), poi `python -I app\test\test_stampa_telefono.py app\mobile`.
+  Nella griglia Selawik sostituisce Nirmala UI, che c'è solo su Windows. Font con licenza SIL OFL (cartella `font`).
 - Dati sul telefono: schede, note, preferiti ed etichette in `localStorage` (chiave `cfc_tel_v1`), catalogo e icone in IndexedDB (`cfc_tel`). Cancellando i dati di Chrome per quel sito si perdono
   le schede non ancora salvate su Drive.
 - Formato del file di scambio: `{"formato": "carinafitcards-scheda", "versione_formato": 1, "scheda": {id_telefono, titolo, cliente, rif_cliente,

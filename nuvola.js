@@ -67,6 +67,7 @@ const N = {
   nomeTelefono() { const m = /Android[^;]*;\s*([^;)]+?)(?:\s+Build|\))/.exec(navigator.userAgent); return m && m[1].length > 1 ? m[1] : "Telefono Android"; },
   /* toglie dal telefono tutto ciò che è arrivato dal PC (scollegato qui o dal PC) */
   async dimentica() {
+    try { sessionStorage.removeItem("cfc_stampa"); } catch (_) {}
     T._segno = T.segno(nuovoId());
     await this.togli(...(await this.chiavi("p:")), ...(await this.chiavi("f:")), "n:conf", "n:ops", "n:rif", "n:errori", "n:uso", "n:visti");
     Object.assign(this, { conf: null, ind: null, pc: "", parti: {}, ops: [], rif: {}, errori: [], visti: {}, indici: {}, _impronta: "", M: null });
@@ -206,7 +207,10 @@ const N = {
         const c = this.codice(op.cliente), id = op.rif ? this.idScheda(op.rif) : "op:" + op.id;
         if (!M.schede.has(c)) M.schede.set(c, new Map());
         const L = M.schede.get(c), x = { ...(L.get(id) || {}), ...op.nuova, id, voci: this.rinumera(op.nuova.voci), attesa };
-        delete x.da_verificare; delete x.dubbi; L.set(id, x);
+        delete x.da_verificare; delete x.dubbi;
+        x.stampa = this.stampaDopo(op.rif ? L.get(id) : null, op.nuova.voci); if (!x.stampa) delete x.stampa;
+        if (op.proposta) x.note_sul_pc = true;   // le note della proposta le rimette il PC: fino ad allora la stampa lui
+        L.set(id, x);
         if (op.proposta) M.proposte.schede = M.proposte.schede.filter(p => p.id !== op.proposta);
       } else if (op.tipo === "catalogo") M.esercizi.set(op.codice, { ...M.esercizi.get(op.codice), ...op.campi, attesa });
       else if (op.tipo === "protocollo") {
@@ -328,6 +332,62 @@ const N = {
   async filePdf(sid) { const f = await this.pdf(sid); return f && new File([Uint8Array.from(atob(f.b64), c => c.charCodeAt(0))], f.nome, { type: f.tipo }); },
   async apriPdf(sid) { const f = await this.filePdf(sid); if (f) window.open(URL.createObjectURL(f), "_blank"); },
   async condividiPdf(sid) { const f = await this.filePdf(sid); if (!f) return; if (navigator.canShare && navigator.canShare({ files: [f] })) { try { await navigator.share({ files: [f] }); } catch (_) {} } else this.apriPdf(sid); },
+
+  /* ---------- stampa sul telefono ----------
+     Il PC manda, per ogni scheda, l'impaginazione e solo le differenze dal catalogo (icone e descrizioni cambiate lì).
+     Se una scheda non ha «stampa» (note o progressioni rimaste sul PC, programma del PC più vecchio) il PDF lo fa il PC. */
+  /* dopo una modifica ancora in coda: le voci non cambiate tengono le loro differenze, le altre prendono icona e testi dal catalogo, come farà il PC */
+  stampaDopo(prima, voci) {
+    if (prima && !prima.stampa) return null;
+    const { voci: V = {}, ...resto } = (prima || {}).stampa || {}, nuove = {};
+    voci.forEach((v, i) => {
+      const o = prima && Number.isInteger(v._i) ? prima.voci[v._i] : null, tipo = v.tipo || "esercizio";
+      if (!o || (o.tipo || "esercizio") !== tipo || (o.codice || "") !== (v.codice || "")) { if (tipo === "esercizio") nuove[i] = { dal_catalogo: true }; return; }
+      const d = { ...V[v._i] };
+      if (tipo === "esercizio" && v.codice && (o.colore_elastico || "") !== (v.colore_elastico || "")) { delete d.icona; delete d.icone_fasi; d.colore_nuovo = true; }
+      if (Object.keys(d).length) nuove[i] = d;
+    });
+    return { ...resto, voci: nuove };
+  },
+  /* { motivo } se la deve stampare il PC (motivo vuoto = il PC non manda ancora i dati per la stampa), altrimenti ciò che serve a stampa.html */
+  perStampa(cod, id) {
+    const x = this.scheda(cod, id), B = this.parti.base || {};
+    if (!x || !B.stampa || !this.permesso("nome")) return { motivo: "" };
+    if (x.note_sul_pc) return { motivo: "Ha note che restano sul PC: il PDF lo crea il PC." };
+    if (!x.stampa) return { motivo: "Ha indicazioni che restano sul PC: il PDF lo crea il PC." };
+    const c = this.cliente(cod) || {}, I = (T.cat && T.cat.icone) || {}, avvisi = [], icone = {}, mancanti = new Set();
+    const delPc = new Map((B.esercizi || []).map(e => [e.codice, e])), { voci: V = {}, ...resto } = x.stampa;
+    const file = L => L.map(n => n + ".png"), slug = t => t.normalize("NFKD").replace(/[^\x00-\x7f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+    let elastico = false;
+    const esercizi = x.voci.map((v, i) => {
+      const { dal_catalogo, colore_nuovo, ...d } = V[i] || {};
+      if ((v.tipo || "esercizio") !== "esercizio") return { ...v, ...d };
+      const e = (dal_catalogo ? this.M.esercizi.get(v.codice) : delPc.get(v.codice)) || {}, ic = file(e.icone || []);
+      const y = { ...v, icona: ic[0] || "", icone_fasi: ic.slice(1), etichette_fasi: e.etichette || [], descrizione: e.descrizione || "", ...d };
+      if (dal_catalogo && v.codice) { y.nome = y.nome || e.nome || ""; y.distretto = String(v.distretto || split(e.distretto)[0] || "").toUpperCase(); }
+      if ((dal_catalogo || colore_nuovo) && v.colore_elastico && /-ia\.png$/.test(y.icona)) {
+        const b = y.icona.slice(0, -4) + "-el-" + slug(v.colore_elastico), L = [y.icona, ...y.icone_fasi].map((_, k) => b + (k ? "-f" + (k + 1) : ""));
+        if (L.every(n => I[n])) { y.icona = L[0] + ".png"; y.icone_fasi = file(L.slice(1)); } else elastico = true;
+      }
+      for (const n of [y.icona, ...y.icone_fasi].filter(Boolean)) if (I[n.slice(0, -4)]) icone[n] = I[n.slice(0, -4)]; else mancanti.add(n);
+      return y;
+    });
+    const versione = x.versione || (x.attesa && (c.formato || (c.esperto === "sì" ? "testuale" : ""))) || "illustrata", st = B.stampa.stile_schede || {};
+    if (versione === "illustrata") {
+      if (mancanti.size) avvisi.push(quanti(mancanti.size, "icona non è", "icone non sono") + " sul telefono: nel PDF " + (mancanti.size > 1 ? "mancano." : "manca."));
+      if (elastico) avvisi.push("L'icona con l'elastico del colore scelto arriva quando il PC riceve la modifica.");
+    }
+    const font = [...new Set(["titolo", "sezione", "nome", "testo"].map(k => (st[k] || {}).font).filter(f => f && f !== "Montserrat"))];
+    if (font.length) avvisi.push("Carattere non disponibile sul telefono (" + font.join(", ") + "): il PDF può essere diverso da quello del PC.");
+    const cliente = { nome: c.nome || "", cognome: c.cognome || "" }, titolo = x.titolo || "", data = x.data || "";
+    return { nome: ["Scheda", cliente.nome, cliente.cognome, titolo, data].join(" ").replace(/[^\p{L}\p{N}_\-. ]+/gu, "").replace(/\s+/g, " ").trim().slice(0, 80), cliente, avvisi, icone,
+      impostazioni: B.stampa, scheda: { ...resto, versione, titolo, data, note_iniziali: x.note_iniziali || "", note_generali: x.note_generali || "", esercizi } };
+  },
+  stampa(cod, id) {
+    const d = this.perStampa(cod, id); if (d.motivo !== undefined) return T.avviso(d.motivo || "Il PDF lo crea il PC.", true);
+    try { sessionStorage.setItem("cfc_stampa", JSON.stringify(d)); } catch (_) { return T.avviso("Il telefono non ha spazio per preparare la stampa.", true); }
+    location.href = "stampa.html";
+  },
 
   /* ---------- stato in parole semplici ---------- */
   testoStato() {

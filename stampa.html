@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=820">
+<title>Stampa</title>
+<link rel="icon" href="icona.svg" type="image/svg+xml">
+<!-- Font con licenza SIL Open Font License 1.1 (cartella font). Selawik sta al posto di Nirmala UI, che c'è solo su Windows. -->
+<style>
+@font-face{font-family:"CFC Montserrat";src:url(font/montserrat.woff2) format("woff2");font-weight:100 900;font-style:normal}
+@font-face{font-family:"CFC Montserrat";src:url(font/montserrat-corsivo.woff2) format("woff2");font-weight:100 900;font-style:italic}
+@font-face{font-family:"Nirmala UI";src:url(font/selawik.woff2) format("woff2");font-weight:400}
+@font-face{font-family:"Nirmala UI";src:url(font/selawik-grassetto.woff2) format("woff2");font-weight:700}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+#barra{all:initial;position:fixed;left:0;right:0;bottom:0;z-index:20;display:block}
+@media screen{html{padding-bottom:var(--sotto,420px)}}
+@media print{#barra{display:none!important}}
+</style>
+<style id="cfccss"></style>
+<style id="cfcpg"></style>
+</head>
+<body>
+<div id="cfcw"></div>
+<div id="barra"></div>
+<script src="stampa-modelli.js"></script>
+<script src="stampa.js"></script>
+<script src="stampa-pagina.js"></script>
+</body>
+</html>
