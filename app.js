@@ -5,7 +5,7 @@
    Nei file inviati niente nomi di clienti: solo il codice (C012) o un riferimento. Le etichette dei clienti
    («C012 = Maria») restano sul telefono e non finiscono mai in nessun file.
    Dalla 2.0, se il telefono è collegato al PC, dati e modifiche passano da soli: nuvola.js (collegamento) e schermate.js. */
-const VERSIONE_APP = "2.1.0";
+const VERSIONE_APP = "2.2.0";
 const FORMATO_SCHEDA = "carinafitcards-scheda", FORMATO_CATALOGO = "carinafitcards-catalogo", FORMATO_NOTA = "carinafitcards-nota", FORMATO_COPIA = "carinafitcards-copia";
 const VERSIONE_FORMATO = 1, CHIAVE = "cfc_tel_v1", CARTELLA = "CarinaFitCards-telefono", GIORNI_CATALOGO = 30;
 const VERSIONI = [["", "Come da cliente"], ["illustrata", "Illustrata"], ["testuale", "Solo testo"], ["tabellare", "Tabella"]];

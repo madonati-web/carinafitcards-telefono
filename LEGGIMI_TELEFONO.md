@@ -14,11 +14,11 @@ Senza collegamento resta il modo di prima, con i file su Drive.
    Le modifiche del telefono le registra un PC con il programma aperto: se i PC sono spenti, restano in attesa e non si perdono.
    **PDF** (dalla 2.1, con il programma 0.16 o successivo): «Crea il PDF» apre la scheda impaginata come sul PC; «Salva o stampa il PDF» ›
    «Salva come PDF». Funziona anche senza rete e con il PC spento. Il PDF resta sul telefono: non entra nell'archivio dei PDF del PC.
-   Le schede con note o progressioni rimaste sul PC le stampa il PC, come prima: dopo circa un minuto «Apri il PDF» o «Condividi il PDF».
+   Le schede con progressioni le stampa il PC (l'app scrive il motivo), come prima: dopo circa un minuto «Apri il PDF» o «Condividi il PDF».
 4. **Stessa scheda cambiata da due parti**: si tengono entrambe le versioni, con un avviso.
 5. **Telefono perso**: Impostazioni › Telefono › «Scollega». I dati dei clienti si tolgono dal telefono appena l'app torna in rete.
 
-Dati dei clienti sul telefono: di base solo nome e cognome. Limitazioni funzionali, note del cliente e note delle schede restano sul PC,
+Dati dei clienti sul telefono: di base solo nome e cognome. Le note iniziali e finali delle schede arrivano sul telefono (servono per il PDF). Limitazioni funzionali e note del cliente restano sul PC,
 salvo scelta diversa in Impostazioni › Telefono. L'app pubblicata non contiene dati di clienti né chiavi.
 Prova con dati inventati: `python -I app\test\prova_telefono.py <cartella nuova>`.
 

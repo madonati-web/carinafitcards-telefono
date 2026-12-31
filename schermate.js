@@ -299,8 +299,8 @@ Object.assign(T, {
       (N.M ? voce("#prop", "Proposte" + (P ? " (" + P + ")" : ""), "Schede dell'IA ed esercizi nuovi da approvare.") + voce("#pp", "Protocolli", "Percorsi a fasi, da consultare e modificare.") + voce("#ia/-", "Chiedi all'IA", "Un esercizio nuovo o una scheda generica.") : '') +
       '<div class="card colonna"><div class="fl">Aspetto<div class="seg">' + temi.map(([v, l]) => '<button data-az="tema" data-v="' + v + '" aria-selected="' + (this.d.tema === v) + '">' + l + '</button>').join("") + '</div></div>' +
       '<div class="riga-btn"><button class="btn" data-az="copia">Copia delle bozze</button><button class="btn" data-az="rip">Ripristina</button></div>' +
-      '<p class="muted small m0">Sul telefono ci sono ' + (N.permesso("nome") ? 'nome e cognome dei clienti: tieni attivo il blocco schermo.' : 'solo i codici dei clienti.') + ' Clienti da unire, icone, import di file e impostazioni restano sul PC.</p>' +
-      '<button class="btn danger" data-az="scoll">Scollega questo telefono</button><p class="muted small m0">Versione ' + VERSIONE_APP + (N.ind ? ' · PC ' + esc(N.ind.versione) : '') + '</p></div>', {
+      '<p class="muted small m0">Sul telefono ci sono ' + (N.permesso("nome") ? 'nome e cognome dei clienti e le note delle schede: tieni attivo il blocco schermo.' : 'i codici dei clienti e le note delle schede.') + ' Clienti da unire, icone, import di file e impostazioni restano sul PC.</p>' +
+      '<button class="btn danger" data-az="scoll">Scollega questo telefono</button><p class="muted small m0">Versione ' + VERSIONE_APP + (N.ind ? ' · PC ' + esc(N.ind.versione) + (N.pc ? ' (' + esc(N.pc) + ')' : '') : '') + '</p></div>', {
       riapri: v => { const h = N.riapriErrore(N.errori[+v]); N.errori.splice(+v, 1); N.salvaOps(); if (h) this.vai(h); },
       errVia: v => { N.errori.splice(+v, 1); N.salvaOps(); this.vAltro(); },
       tema: v => { this.d.tema = v; this.salva(); this.tema(); this.vAltro(); },

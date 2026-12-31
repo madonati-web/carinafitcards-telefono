@@ -335,7 +335,7 @@ const N = {
 
   /* ---------- stampa sul telefono ----------
      Il PC manda, per ogni scheda, l'impaginazione e solo le differenze dal catalogo (icone e descrizioni cambiate lì).
-     Se una scheda non ha «stampa» (note o progressioni rimaste sul PC, programma del PC più vecchio) il PDF lo fa il PC. */
+     Se una scheda non ha «stampa» (progressioni rimaste sul PC, programma del PC più vecchio) il PDF lo fa il PC. */
   /* dopo una modifica ancora in coda: le voci non cambiate tengono le loro differenze, le altre prendono icona e testi dal catalogo, come farà il PC */
   stampaDopo(prima, voci) {
     if (prima && !prima.stampa) return null;
@@ -349,12 +349,14 @@ const N = {
     });
     return { ...resto, voci: nuove };
   },
-  /* { motivo } se la deve stampare il PC (motivo vuoto = il PC non manda ancora i dati per la stampa), altrimenti ciò che serve a stampa.html */
+  /* { motivo } se la deve stampare il PC, altrimenti ciò che serve a stampa.html */
   perStampa(cod, id) {
     const x = this.scheda(cod, id), B = this.parti.base || {};
-    if (!x || !B.stampa || !this.permesso("nome")) return { motivo: "" };
-    if (x.note_sul_pc) return { motivo: "Ha note che restano sul PC: il PDF lo crea il PC." };
-    if (!x.stampa) return { motivo: "Ha indicazioni che restano sul PC: il PDF lo crea il PC." };
+    if (!x) return { motivo: "" };
+    if (!B.stampa) return { motivo: "I dati arrivano dal PC «" + (this.pc || "?") + "» con il programma " + ((this.ind || {}).versione || "vecchio") + ", che non manda ancora le impostazioni di stampa: il PDF lo crea il PC. Aggiorna lì il programma." };
+    if (!this.permesso("nome")) return { motivo: "Sul telefono ci sono solo i codici dei clienti: il PDF, con il nome, lo crea il PC." };
+    if (x.note_sul_pc) return { motivo: "Ha note che il telefono non ha ancora ricevuto: per ora il PDF lo crea il PC." };
+    if (!x.stampa) return { motivo: "Ha progressioni, che restano sul PC: il PDF lo crea il PC." };
     const c = this.cliente(cod) || {}, I = (T.cat && T.cat.icone) || {}, avvisi = [], icone = {}, mancanti = new Set();
     const delPc = new Map((B.esercizi || []).map(e => [e.codice, e])), { voci: V = {}, ...resto } = x.stampa;
     const file = L => L.map(n => n + ".png"), slug = t => t.normalize("NFKD").replace(/[^\x00-\x7f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
